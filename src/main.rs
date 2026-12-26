@@ -82,6 +82,7 @@ impl Viewer {
         self.loading = None;
         match loaded {
             Ok(model) => {
+                self.error = model.warning.clone();
                 self.model = Some(Arc::new(model));
                 self.name = path
                     .file_name()
