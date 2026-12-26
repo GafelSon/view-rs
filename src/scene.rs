@@ -10,6 +10,89 @@ pub const BACKGROUND: [u8; 4] = [0x24, 0x20, 0x1e, 0xff]; // BGRA
 const COLOR: Vec3 = [230.0, 190.0, 150.0]; // BGR
 const FILL: f32 = 0.9;
 
+const DRAG_SPEED: f32 = 0.5; // degrees per pixel dragged
+const MAX_PITCH: f32 = 89.0; // degrees; further would turn the model over
+const ZOOM_SPEED: f32 = 0.005; // per pixel scrolled
+const ZOOM_LIMITS: (f32, f32) = (0.1, 20.0);
+
+/// Where the model is seen from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Camera {
+    yaw: f32,
+    pitch: f32,
+    zoom: f32,
+}
+
+impl Default for Camera {
+    /// Shows the front, right and top.
+    fn default() -> Self {
+        Self {
+            yaw: -35.0,
+            pitch: 25.0,
+            zoom: 1.0,
+        }
+    }
+}
+
+impl Camera {
+    /// Turns the model with a drag of `dx`, `dy` pixels (y down).
+    pub fn rotate(&mut self, dx: f32, dy: f32) {
+        self.yaw = (self.yaw + dx * DRAG_SPEED) % 360.0;
+        self.pitch = (self.pitch + dy * DRAG_SPEED).clamp(-MAX_PITCH, MAX_PITCH);
+    }
+
+    /// Scrolling up enlarges the model.
+    pub fn zoom(&mut self, scroll: f32) {
+        let (min, max) = ZOOM_LIMITS;
+        self.zoom = (self.zoom * (scroll * ZOOM_SPEED).exp()).clamp(min, max);
+    }
+
+    fn turn(&self) -> impl Fn(Vec3) -> Vec3 {
+        let (sin_yaw, cos_yaw) = self.yaw.to_radians().sin_cos();
+        let (sin_pitch, cos_pitch) = self.pitch.to_radians().sin_cos();
+        move |p| {
+            let x = cos_yaw * p[0] + sin_yaw * p[2];
+            let z = -sin_yaw * p[0] + cos_yaw * p[2];
+            let y = cos_pitch * p[1] - sin_pitch * z;
+            [x, y, sin_pitch * p[1] + cos_pitch * z]
+        }
+    }
+}
+
+/// Triangles with the sphere around them, which stays the same size at any angle.
+pub struct Model {
+    triangles: Vec<Triangle>,
+    center: Vec3,
+    radius: f32,
+}
+
+impl Model {
+    pub fn new(triangles: Vec<Triangle>) -> Self {
+        let mut min = [f32::INFINITY; 3];
+        let mut max = [f32::NEG_INFINITY; 3];
+        for p in triangles.as_flattened() {
+            for i in 0..3 {
+                min[i] = min[i].min(p[i]);
+                max[i] = max[i].max(p[i]);
+            }
+        }
+        let center: Vec3 = std::array::from_fn(|i| (min[i] + max[i]) / 2.0);
+        let radius = triangles
+            .as_flattened()
+            .iter()
+            .map(|p| {
+                let d: Vec3 = std::array::from_fn(|i| p[i] - center[i]);
+                d[0].hypot(d[1]).hypot(d[2])
+            })
+            .fold(0.0, f32::max);
+        Self {
+            triangles,
+            center,
+            radius,
+        }
+    }
+}
+
 /// A cube centred on the origin.
 pub fn cube() -> Vec<Triangle> {
     let mut triangles = Vec::new();
@@ -120,44 +203,23 @@ fn transform(m: [[f32; 4]; 4], p: Vec3) -> Vec3 {
     std::array::from_fn(|row| m[0][row] * p[0] + m[1][row] * p[1] + m[2][row] * p[2] + m[3][row])
 }
 
-/// Turns the model so the front, right and top are visible.
-fn view(p: Vec3) -> Vec3 {
-    let (sin_yaw, cos_yaw) = (-35f32).to_radians().sin_cos();
-    let (sin_pitch, cos_pitch) = 25f32.to_radians().sin_cos();
-    let x = cos_yaw * p[0] + sin_yaw * p[2];
-    let z = -sin_yaw * p[0] + cos_yaw * p[2];
-    let y = cos_pitch * p[1] - sin_pitch * z;
-    [x, y, sin_pitch * p[1] + cos_pitch * z]
-}
-
-/// Draws the triangles fitted into a `width` x `height` BGRA picture.
-pub fn render(triangles: &[Triangle], width: usize, height: usize) -> Vec<u8> {
+/// Draws the model into a `width` x `height` BGRA picture.
+pub fn render(model: &Model, camera: Camera, width: usize, height: usize) -> Vec<u8> {
     let mut pixels = BACKGROUND.repeat(width * height);
     let mut depth = vec![f32::NEG_INFINITY; width * height];
 
-    let mut min = [f32::INFINITY; 3];
-    let mut max = [f32::NEG_INFINITY; 3];
-    for point in triangles.as_flattened() {
-        let p = view(*point);
-        for i in 0..3 {
-            min[i] = min[i].min(p[i]);
-            max[i] = max[i].max(p[i]);
-        }
-    }
-    let center: Vec3 = std::array::from_fn(|i| (min[i] + max[i]) / 2.0);
-    let fit = |size: usize, axis: usize| {
-        size as f32 * FILL / (max[axis] - min[axis]).max(f32::MIN_POSITIVE)
-    };
-    let scale = fit(width, 0).min(fit(height, 1));
+    let turn = camera.turn();
+    let fit = width.min(height) as f32 * FILL / (2.0 * model.radius).max(f32::MIN_POSITIVE);
+    let scale = fit * camera.zoom;
 
-    for triangle in triangles {
+    for triangle in &model.triangles {
         // Screen space: x right, y down, z towards the viewer.
         let [a, b, c] = triangle.map(|p| {
-            let p = view(p);
+            let p = turn(std::array::from_fn(|i| p[i] - model.center[i]));
             [
-                (p[0] - center[0]) * scale + width as f32 / 2.0,
-                (center[1] - p[1]) * scale + height as f32 / 2.0,
-                (p[2] - center[2]) * scale,
+                p[0] * scale + width as f32 / 2.0,
+                height as f32 / 2.0 - p[1] * scale,
+                p[2] * scale,
             ]
         });
 
@@ -231,7 +293,7 @@ mod tests {
 
     #[test]
     fn cube_shows_three_differently_shaded_faces() {
-        let pixels = render(&cube(), SIZE, SIZE);
+        let pixels = render(&Model::new(cube()), Camera::default(), SIZE, SIZE);
         let shades: HashSet<&[u8; 4]> = pixels
             .as_chunks::<4>()
             .0
@@ -242,16 +304,58 @@ mod tests {
     }
 
     #[test]
-    fn huge_and_tiny_models_fit_the_picture() {
+    fn huge_and_tiny_models_stay_inside_the_picture_at_any_angle() {
         for factor in [1e-6, 1.0, 1e6] {
-            let model: Vec<Triangle> = cube()
-                .iter()
-                .map(|t| t.map(|p| p.map(|v| (v + 5.0) * factor)))
-                .collect();
-            let [left, top, right, bottom] = drawn(&render(&model, SIZE, SIZE));
-            assert!(left > 0 && top > 0 && right < SIZE - 1 && bottom < SIZE - 1);
-            assert!((right - left).max(bottom - top) > SIZE * 8 / 10);
+            let model = Model::new(
+                cube()
+                    .iter()
+                    .map(|t| t.map(|p| p.map(|v| (v + 5.0) * factor)))
+                    .collect(),
+            );
+            let mut camera = Camera::default();
+            for _ in 0..24 {
+                camera.rotate(31.0, 17.0);
+                let [left, top, right, bottom] = drawn(&render(&model, camera, SIZE, SIZE));
+                assert!(left > 0 && top > 0 && right < SIZE - 1 && bottom < SIZE - 1);
+                assert!((right - left).max(bottom - top) > SIZE / 2);
+            }
         }
+    }
+
+    #[test]
+    fn dragging_turns_with_the_pointer_and_never_flips() {
+        let front = [0.0, 0.0, 1.0];
+        let mut camera = Camera {
+            yaw: 0.0,
+            pitch: 0.0,
+            zoom: 1.0,
+        };
+        camera.rotate(20.0, 0.0);
+        assert!(
+            camera.turn()(front)[0] > 0.0,
+            "drag right moves the front right"
+        );
+        camera.rotate(0.0, 20.0);
+        assert!(
+            camera.turn()(front)[1] < 0.0,
+            "drag down moves the front down"
+        );
+
+        for drag in [1e6, -1e6] {
+            camera.rotate(0.0, drag);
+            assert!(camera.turn()([0.0, 1.0, 0.0])[1] > 0.0, "up stays up");
+        }
+    }
+
+    #[test]
+    fn zoom_stays_within_its_limits() {
+        let mut camera = Camera::default();
+        camera.zoom(100.0);
+        assert!(camera.zoom > 1.0);
+        camera.zoom(1e9);
+        assert_eq!(camera.zoom, ZOOM_LIMITS.1);
+        camera.zoom(-1e9);
+        assert_eq!(camera.zoom, ZOOM_LIMITS.0);
     }
 
     #[test]
