@@ -17,15 +17,19 @@ pub fn watch<T: 'static>(
             let _ = view.update(cx, |view, cx| show(view, "Usage unavailable".into(), cx));
             return;
         };
+        system.refresh_memory();
+        let total = system.total_memory();
+        let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
         let mut sample = move || {
             system.refresh_processes_specifics(
                 ProcessesToUpdate::Some(&[pid]),
                 true,
                 ProcessRefreshKind::nothing().with_cpu().with_memory(),
             );
-            system
-                .process(pid)
-                .map(|p| describe(p.cpu_usage(), footprint().unwrap_or(p.memory())))
+            system.process(pid).map(|p| {
+                let bytes = footprint().unwrap_or(p.memory());
+                describe(p.cpu_usage(), cores, bytes, total)
+            })
         };
         // Processor use is measured between two samples; this is the first.
         sample();
@@ -61,8 +65,25 @@ fn footprint() -> Option<u64> {
     None
 }
 
-/// `cpu` is a percentage of one core, as `top` shows it.
-fn describe(cpu: f32, bytes: u64) -> String {
+/// Shares of the whole computer. `cpu` is a percentage of one core, as `top` shows it.
+fn describe(cpu: f32, cores: usize, bytes: u64, total: u64) -> String {
+    let cpu = cpu / cores as f32;
+    let memory = bytes as f64 * 100.0 / total.max(1) as f64;
     let megabytes = bytes as f64 / (1024.0 * 1024.0);
-    format!("This app: CPU {cpu:.0}%  ·  Memory {megabytes:.0} MB")
+    format!(
+        "This app, share of this computer: CPU {cpu:.1}%  ·  Memory {memory:.1}% ({megabytes:.0} MB)"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn usage_is_a_share_of_the_whole_computer() {
+        // One core of ten fully busy, and 160 MB of 16 GB.
+        let line = describe(100.0, 10, 160 << 20, 16 << 30);
+        assert!(line.contains("CPU 10.0%"), "{line}");
+        assert!(line.contains("Memory 1.0% (160 MB)"), "{line}");
+    }
 }
