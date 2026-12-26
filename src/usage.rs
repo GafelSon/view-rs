@@ -64,5 +64,5 @@ fn footprint() -> Option<u64> {
 /// `cpu` is a percentage of one core, as `top` shows it.
 fn describe(cpu: f32, bytes: u64) -> String {
     let megabytes = bytes as f64 / (1024.0 * 1024.0);
-    format!("CPU {cpu:.0}%  ·  Memory {megabytes:.0} MB")
+    format!("This app: CPU {cpu:.0}%  ·  Memory {megabytes:.0} MB")
 }

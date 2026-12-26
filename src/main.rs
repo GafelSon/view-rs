@@ -429,7 +429,7 @@ mod tests {
         cx.run_until_parked();
         let line = line(cx);
         assert!(
-            line.starts_with("CPU ") && line.contains("Memory "),
+            line.starts_with("This app: CPU ") && line.contains("Memory "),
             "{line}"
         );
     }
