@@ -8,6 +8,10 @@ gltf = { version = "1.4.1", features = ["import"] }
 gpui = "0.3.0"
 gpui_platform = { version = "0.3.0", features = ["runtime_shaders", "font-kit"] }
 image = { version = "0.25", default-features = false }
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 
 [dev-dependencies]
 gpui = { version = "0.3.0", features = ["test-support"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2.192"

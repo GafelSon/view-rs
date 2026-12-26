@@ -1,8 +1,10 @@
 mod scene;
+mod usage;
 
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
+    time::{Duration, Instant},
 };
 
 use gpui::{
@@ -33,6 +35,10 @@ struct Viewer {
     focus: FocusHandle,
     /// The last picture, with what it was drawn from.
     picture: Option<Picture>,
+    /// Processor and memory use, once a first second has passed.
+    usage: Option<String>,
+    draw_time: Option<Duration>,
+    _monitor: Task<()>,
 }
 
 impl Viewer {
@@ -48,6 +54,12 @@ impl Viewer {
             drag_from: None,
             focus: cx.focus_handle(),
             picture: None,
+            usage: None,
+            draw_time: None,
+            _monitor: usage::watch(cx, |viewer: &mut Self, usage, cx| {
+                viewer.usage = Some(usage);
+                cx.notify();
+            }),
         };
         match path {
             Some(path) => viewer.open(path, cx),
@@ -171,6 +183,14 @@ impl Viewer {
         }
     }
 
+    fn status_line(&self) -> String {
+        let usage = self.usage.as_deref().unwrap_or("Measuring…");
+        match self.draw_time {
+            Some(time) => format!("{usage}  ·  Draw {:.1} ms", time.as_secs_f64() * 1000.0),
+            None => usage.to_string(),
+        }
+    }
+
     /// Redraws only when the view size, the camera or the model changes.
     fn paint(&mut self, bounds: Bounds<Pixels>, window: &mut Window) {
         let Some(model) = &self.model else {
@@ -188,7 +208,9 @@ impl Viewer {
             *s == size && *camera == self.camera && Arc::ptr_eq(drawn, model)
         });
         if !current {
+            let started = Instant::now();
             let pixels = scene::render(model, self.camera, width, height);
+            self.draw_time = Some(started.elapsed());
             let Some(buffer) = image::RgbaImage::from_raw(width as u32, height as u32, pixels)
             else {
                 return;
@@ -200,6 +222,7 @@ impl Viewer {
             {
                 eprintln!("could not release the old picture: {error}");
             }
+            window.request_animation_frame();
         }
 
         let Some((.., picture)) = &self.picture else {
@@ -277,6 +300,7 @@ impl Render for Viewer {
                     .map(|reason| div().px_2().text_color(rgb(0xff8080)).child(reason)),
             )
             .child(view)
+            .child(div().px_2().py_1().text_sm().child(self.status_line()))
     }
 }
 
@@ -393,6 +417,21 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(name(cx), "triangle.gltf");
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[gpui::test]
+    fn the_status_line_fills_in_after_a_second(cx: &mut TestAppContext) {
+        let (viewer, cx) = show_cube(cx);
+        let line = |cx: &mut VisualTestContext| viewer.read_with(cx, |v, _| v.status_line());
+        assert!(line(cx).starts_with("Measuring"));
+
+        cx.executor().advance_clock(Duration::from_secs(1));
+        cx.run_until_parked();
+        let line = line(cx);
+        assert!(
+            line.starts_with("CPU ") && line.contains("Memory "),
+            "{line}"
+        );
     }
 
     #[gpui::test]
