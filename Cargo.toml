@@ -1,0 +1,10 @@
+[package]
+name = "view-rs"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+gltf = { version = "1.4.1", features = ["import"] }
+gpui = "0.3.0"
+gpui_platform = { version = "0.3.0", features = ["runtime_shaders", "font-kit"] }
+image = { version = "0.25", default-features = false }
