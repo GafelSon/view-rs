@@ -2,9 +2,6 @@
 
 #[cfg(target_os = "macos")]
 pub mod allocator;
-pub(crate) mod color;
-mod footprint;
-pub(crate) mod matrix;
+pub mod file;
 #[cfg(target_os = "macos")]
 mod pages;
-pub mod usage;

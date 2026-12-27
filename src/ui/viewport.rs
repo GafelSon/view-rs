@@ -1,28 +1,184 @@
-//! The model.
+//! The canvas, the right panel beside it, and the edge between them.
 
-use gpui::{Context, MouseButton, canvas, div, prelude::*};
+use gpui::{DragMoveEvent, Empty, ExternalPaths, MouseButton, MouseUpEvent};
+use ui::{Tooltip, prelude::*};
 
-use crate::app::Viewer;
+use super::{
+    panel::panel,
+    theme::{GAP, Look, NAV},
+};
+use crate::app::{PANEL, ResizeCanvas, ToggleFullScreen, View, Viewer};
+
+/// With less of the panel left uncovered, the buttons under it are out of reach.
+pub(crate) const BUTTONS: Pixels = px(60.);
+
+/// This near its start, the canvas edge is pulled toward it.
+pub(crate) const MAGNET: Pixels = px(16.);
+
+/// As wide as Zed's dock handle.
+pub(crate) const HANDLE: Pixels = px(6.);
+
+/// Where the edge goes for a pointer that asks for `room`. Near the start it
+/// lags behind the pointer, the more the nearer, and it never jumps.
+pub(crate) fn pulled(room: Pixels) -> Pixels {
+    let away = room - PANEL;
+    if away.abs() >= MAGNET {
+        return room;
+    }
+    PANEL + away * (away.abs() / MAGNET)
+}
+
+/// The widest the right panel gets: half of the window.
+pub(crate) fn most_room(window: &Window) -> Pixels {
+    window.viewport_size().width / 2.
+}
 
 impl Viewer {
-    /// Takes the room the rest leaves.
-    pub(crate) fn viewport(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let viewer = cx.entity();
-        let model = canvas(
-            |_, _, _| {},
-            move |bounds, _, window, cx| {
-                viewer.update(cx, |viewer, _| {
-                    if let Some(model) = &viewer.model {
-                        viewer.drawing.paint(model, viewer.camera, bounds, window);
-                    }
-                })
-            },
-        );
-        div()
+    /// The panel, the canvas over it, and the handle between them.
+    pub(crate) fn work_area(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        // The window may have become narrower since the drag.
+        let most = most_room(window);
+        let room = self.right_room.min(most).max(px(0.));
+        let area = div()
+            .relative()
             .flex_1()
-            .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
-            .on_mouse_move(cx.listener(Self::mouse_move))
-            .on_scroll(cx.listener(Self::scroll))
-            .child(model.size_full())
+            .min_w_0()
+            .on_drag_move(cx.listener(Self::resize_canvas));
+        // Without the panel its buttons have nowhere else to be.
+        let no_panel = self.full_screen || !self.right_open || room < BUTTONS;
+        let canvas = self
+            .canvas(no_panel, cx)
+            .debug_selector(|| "canvas-box".into())
+            .absolute()
+            .top_0()
+            .bottom(GAP);
+        if self.full_screen {
+            return area.child(canvas.left(GAP).right(GAP));
+        }
+        if !self.right_open {
+            return area.child(canvas.left_0().right(GAP));
+        }
+        let handle = div()
+            .id("resize-canvas")
+            .debug_selector(|| "resize-handle".into())
+            .absolute()
+            .top_0()
+            .bottom(GAP)
+            .right(room + GAP - HANDLE / 2.)
+            .w(HANDLE)
+            .occlude()
+            .cursor_col_resize()
+            .on_drag(ResizeCanvas, |_, _, _, cx| cx.new(|_| Empty))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|viewer, event: &MouseUpEvent, _, cx| {
+                    if event.click_count == 2 {
+                        viewer.right_room = PANEL;
+                        cx.notify();
+                    }
+                }),
+            );
+        let bytes = match self.current_data() {
+            Some(Ok(data)) => Some(data.len() as u64),
+            _ => None,
+        };
+        let status_bar = self.status_bar(cx).into_any_element();
+        let empty = self
+            .current
+            .is_none()
+            .then(|| self.empty_panel(cx).into_any_element());
+        let panel = panel(
+            room.max(PANEL),
+            self.current.as_deref(),
+            bytes,
+            status_bar,
+            empty,
+            cx,
+        );
+        area.child(panel)
+            // The ribbon leaves room of its own on the left.
+            .child(canvas.left_0().right(room + GAP))
+            .child(handle)
+    }
+
+    pub(crate) fn canvas(&self, with_buttons: bool, cx: &mut Context<Self>) -> Div {
+        let page = match self.view {
+            View::Extensions => self.extensions_page(cx).into_any_element(),
+            View::Diagnostics => self.diagnostics_page(cx).into_any_element(),
+            View::Keymap => self.keymap_page(cx).into_any_element(),
+            View::Models if self.current.is_none() => self.empty_canvas(cx).into_any_element(),
+            View::Models => {
+                let (text, color) = self.canvas_text();
+                h_flex()
+                    .flex_1()
+                    .justify_center()
+                    .child(Label::new(text).color(color))
+                    .into_any_element()
+            }
+        };
+        v_flex()
+            // Nothing under it gets the pointer.
+            .occlude()
+            .island(cx)
+            .on_drop(cx.listener(Self::drop_files))
+            .drag_over::<ExternalPaths>(|style, _, _, cx| {
+                style.bg(cx.theme().colors().drop_target_background)
+            })
+            .child(self.canvas_nav(with_buttons, cx))
+            .child(v_flex().flex_1().min_h_0().child(page))
+    }
+
+    /// Looks and works like the toolbar of Zed's agent panel.
+    pub(crate) fn canvas_nav(
+        &self,
+        with_buttons: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let buttons = with_buttons.then(|| (self.diagnostics_button(cx), self.dock_button(cx)));
+        let (icon, text) = if self.full_screen {
+            (IconName::Minimize, "Disable Full Screen")
+        } else {
+            (IconName::Maximize, "Enable Full Screen")
+        };
+        let full_screen = IconButton::new("toggle-full-screen", icon)
+            .icon_size(IconSize::Small)
+            .toggle_state(self.full_screen)
+            .aria_label(text)
+            .tooltip(move |_, cx| Tooltip::for_action(text, &ToggleFullScreen, cx))
+            .on_click(cx.listener(|viewer, _, window, cx| {
+                viewer.toggle_full_screen(&ToggleFullScreen, window, cx);
+            }));
+        let colors = cx.theme().colors();
+        h_flex()
+            .h(NAV)
+            .flex_none()
+            .justify_end()
+            .px_1()
+            .gap_1()
+            .border_b_1()
+            .border_color(colors.border)
+            .bg(colors.tab_bar_background)
+            .island_top()
+            .when_some(buttons, |this, (diagnostics, dock)| {
+                this.child(diagnostics).child(dock)
+            })
+            .child(full_screen)
+    }
+
+    pub(crate) fn resize_canvas(
+        &mut self,
+        drag: &DragMoveEvent<ResizeCanvas>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let room = drag.bounds.right() - drag.event.position.x - GAP;
+        let most = most_room(window);
+        let room = pulled(room);
+        self.right_room = room.min(most).max(px(0.));
+        cx.notify();
     }
 }

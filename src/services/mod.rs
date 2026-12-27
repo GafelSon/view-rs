@@ -1,4 +1,5 @@
-//! The work behind the app: reading files and drawing models.
+//! Files, themes and extensions on disk.
 
-pub mod loader;
-pub mod renderer;
+pub mod colors;
+pub mod extensions;
+pub mod recent;

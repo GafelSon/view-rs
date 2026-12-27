@@ -1,32 +1,56 @@
-//! view-rs - A small, light viewer for glTF models
+//! GafView's window, on its own.
 
-use std::path::PathBuf;
-
-use gpui::{App, Bounds, WindowBounds, WindowOptions, prelude::*, px, size};
-use gpui_platform::application;
-use view_rs::app::Viewer;
+use app_shell::{
+    app::{self, Viewer, keys},
+    services::{colors, extensions, recent},
+};
+use assets::Assets;
+use gpui::{TaskExt as _, TitlebarOptions, WindowBounds, WindowOptions, point, size};
+use ui::prelude::*;
 
 #[cfg(target_os = "macos")]
 #[global_allocator]
-static ALLOCATOR: view_rs::utils::allocator::Allocator = view_rs::utils::allocator::Allocator;
+static ALLOCATOR: app_shell::utils::allocator::Allocator = app_shell::utils::allocator::Allocator;
 
-fn main() {
-    let path = std::env::args_os().nth(1).map(PathBuf::from);
+pub(crate) fn main() {
+    gpui_platform::application()
+        .with_assets(Assets)
+        .run(|cx: &mut App| {
+            if let Err(error) = start(cx) {
+                eprintln!("could not start: {error:#}");
+                cx.quit();
+            }
+        });
+}
 
-    application().run(move |cx: &mut App| {
-        cx.on_window_closed(|cx, _| cx.quit()).detach();
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                None,
-                size(px(900.0), px(700.0)),
-                cx,
-            ))),
-            ..Default::default()
-        };
-        cx.open_window(options, |window, cx| {
-            cx.new(|cx| Viewer::new(path, window, cx))
-        })
-        .detach_and_log_err(cx);
-        cx.activate(true);
-    });
+pub(crate) fn start(cx: &mut App) -> anyhow::Result<()> {
+    Assets.load_fonts(cx)?;
+    app::init(extensions::Folders::of_the_app(), cx)?;
+    let chosen = concat!(env!("CARGO_MANIFEST_DIR"), "/theme.toml");
+    colors::remember_in(chosen.into(), cx)?;
+    let recent = concat!(env!("CARGO_MANIFEST_DIR"), "/recent.toml");
+    cx.set_global(recent::Recent::read(recent.into()).map_err(anyhow::Error::msg)?);
+    let keymap = concat!(env!("CARGO_MANIFEST_DIR"), "/keymap.toml");
+    keys::remember_in(keymap.into(), cx);
+    cx.on_window_closed(|cx, _| cx.quit()).detach();
+
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::centered(None, size(px(1178.), px(858.)), cx)),
+        window_min_size: Some(size(px(960.), px(600.))),
+        titlebar: Some(TitlebarOptions {
+            title: Some("GafView".into()),
+            appears_transparent: true,
+            // Centered in the title bar, as the rest of it is.
+            traffic_light_position: Some(point(px(11.), px(13.))),
+        }),
+        ..Default::default()
+    };
+    cx.open_window(options, |window, cx| {
+        colors::follow_system(window);
+        let font = theme_settings::setup_ui_font(window, cx);
+        cx.new(|cx| Viewer::new(font, window, cx))
+    })
+    .detach_and_log_err(cx);
+    cx.activate(true);
+    Ok(())
 }

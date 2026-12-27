@@ -1,0 +1,6 @@
+id = "hello"
+name = "Hello"
+version = "0.1.0"
+schema_version = 1
+authors = ["gafelson"]
+description = "A sample extension. Copy this folder to start your own."

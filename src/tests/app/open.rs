@@ -1,67 +1,120 @@
-use std::path::PathBuf;
+use gpui::{Modifiers, TestAppContext, VisualTestContext, font};
 
-use gpui::{ExternalPaths, FileDropEvent, Modifiers, TestAppContext, VisualTestContext, point, px};
+use crate::{
+    app::{KEEP, Viewer},
+    services::recent,
+    tests::support::*,
+};
 
-use super::show_cube;
-use crate::{app::Viewer, models::Camera, tests::support::Folder};
+#[gpui::test]
+fn the_file_button_lists_searches_and_closes_files(cx: &mut TestAppContext) {
+    start(cx);
+    let (viewer, cx) = cx.add_window_view(|window, cx| Viewer::new(font("Helvetica"), window, cx));
+    let paths = models(&["Duck.glb", "Lamp.gltf", "notes.txt"]);
+    viewer.update(cx, |viewer, cx| viewer.open_files(paths, cx));
 
-/// A folder holding a one-triangle model and a file that is not a model.
-fn sample_files() -> (Folder, PathBuf, PathBuf) {
-    let folder = Folder::new();
-    let model = folder.write_model("triangle.gltf", r#"{"mesh":0}"#, 3);
-    let other = folder.write("notes.txt", "not a model");
-    (folder, model, other)
-}
+    click(cx, "file-button");
+    assert!(shows(cx, "open-Duck.glb") && shows(cx, "open-Lamp.gltf"));
+    assert!(!shows(cx, "open-notes.txt"), "only models");
 
-fn drop_on_window(cx: &mut VisualTestContext, paths: &[&PathBuf]) {
-    let position = point(px(200.0), px(200.0));
-    cx.simulate_event(FileDropEvent::Entered {
-        position,
-        paths: ExternalPaths(paths.iter().map(|p| (*p).clone()).collect()),
-    });
-    cx.simulate_event(FileDropEvent::Submit { position });
+    cx.simulate_input("lam");
+    assert!(shows(cx, "open-Lamp.gltf") && !shows(cx, "open-Duck.glb"));
+    cx.simulate_keystrokes("enter");
+    assert!(!shows(cx, "file-picker"));
+
+    // Closed here, a file stays among the recent ones.
+    click(cx, "file-button");
+    let row = bounds(cx, "open-Duck.glb").center();
+    cx.simulate_mouse_move(row, None, Modifiers::none());
+    click(cx, "remove-Duck.glb");
+    assert!(shows(cx, "recent-Duck.glb") && !shows(cx, "open-Duck.glb"));
+    let row = bounds(cx, "recent-Duck.glb").center();
+    cx.simulate_mouse_move(row, None, Modifiers::none());
+    click(cx, "remove-Duck.glb");
+    assert!(!shows(cx, "recent-Duck.glb"));
+
+    // The button closes what it opened, and so does a press elsewhere.
+    click(cx, "file-button");
+    assert!(!shows(cx, "file-picker"));
+    click(cx, "file-button");
+    click(cx, "canvas-box");
+    assert!(!shows(cx, "file-picker"));
 }
 
 #[gpui::test]
-fn dropped_files_open_and_bad_ones_keep_the_model(cx: &mut TestAppContext) {
-    let (_folder, model, other) = sample_files();
-    let (viewer, cx) = show_cube(cx);
-    viewer.update(cx, |v, _| v.camera.rotate(30.0, 0.0));
+fn a_model_that_was_left_stays_loaded_for_a_while(cx: &mut TestAppContext) {
+    start(cx);
+    let (viewer, cx) = cx.add_window_view(|window, cx| Viewer::new(font("Helvetica"), window, cx));
+    let paths = models(&["Duck.glb", "Lamp.glb"]);
+    let (duck, lamp) = (paths[0].clone(), paths[1].clone());
+    let open = |cx: &mut VisualTestContext, path: &std::path::PathBuf| {
+        let path = path.clone();
+        viewer.update(cx, |viewer, cx| viewer.open_files(vec![path], cx));
+        cx.run_until_parked();
+    };
+    let wait = |cx: &mut VisualTestContext, time| {
+        cx.executor().advance_clock(time);
+        cx.run_until_parked();
+    };
+    let held = |cx: &mut VisualTestContext| viewer.update(cx, |viewer, _| viewer.held_paths());
+    let short = std::time::Duration::from_secs(1);
 
-    // The model is picked out from among other files.
-    drop_on_window(cx, &[&other, &model]);
-    viewer.read_with(cx, |v, _| {
-        assert_eq!(v.name, "triangle.gltf");
-        assert_eq!(v.camera, Camera::default());
-        assert!(v.error.is_none() && v.loading.is_none());
-    });
+    open(cx, &duck);
+    open(cx, &lamp);
+    wait(cx, KEEP - short);
+    assert_eq!(held(cx), [lamp.clone(), duck.clone()]);
+    // Going back stops its clock and starts the other's.
+    open(cx, &duck);
+    wait(cx, short * 2);
+    assert_eq!(held(cx), [duck.clone(), lamp.clone()]);
+    wait(cx, KEEP);
+    assert_eq!(held(cx), std::slice::from_ref(&duck), "the shown one stays");
 
-    // The list stays in place for as long as the model is kept.
-    let parts = |v: &Viewer| v.model.as_ref().unwrap().parts.as_ptr();
-    let shown = viewer.read_with(cx, |v, _| parts(v));
-    drop_on_window(cx, &[&other]);
-    viewer.read_with(cx, |v, _| {
-        assert!(v.error.as_ref().unwrap().contains("notes.txt"));
-        assert_eq!(parts(v), shown);
-        assert_eq!(v.name, "triangle.gltf");
-    });
+    cx.simulate_keystrokes("cmd-w");
+    assert!(held(cx).is_empty());
 }
 
 #[gpui::test]
-fn the_button_and_shortcut_open_the_chosen_file(cx: &mut TestAppContext) {
-    let (_folder, model, _) = sample_files();
-    let (viewer, cx) = show_cube(cx);
-    let name = |cx: &mut VisualTestContext| viewer.read_with(cx, |v, _| v.name.clone());
+fn a_dropped_model_opens(cx: &mut TestAppContext) {
+    start(cx);
+    let (viewer, cx) = cx.add_window_view(|window, cx| Viewer::new(font("Helvetica"), window, cx));
+    // On the box, and on the panel beside it.
+    for (part, name) in [("canvas-box", "Duck.glb"), ("side-panel", "Lamp.glb")] {
+        let position = bounds(cx, part).center();
+        let paths = gpui::ExternalPaths(models(&[name]).into_iter().collect());
+        cx.simulate_event(gpui::FileDropEvent::Entered { position, paths });
+        cx.simulate_event(gpui::FileDropEvent::Submit { position });
+        cx.run_until_parked();
+        let held = viewer.update(cx, |viewer, _| viewer.held_paths());
+        assert!(held[0].ends_with(name), "dropped on {part}");
+    }
+}
 
-    // The button sits in the top left corner.
-    cx.simulate_click(point(px(24.0), px(20.0)), Modifiers::default());
-    assert!(cx.did_prompt_for_paths());
-    cx.simulate_path_prompt_response(|_| None);
+#[gpui::test]
+fn the_welcome_page_and_the_empty_panel_open_files(cx: &mut TestAppContext) {
+    start(cx);
+    let paths = models(&["Duck.glb", "Lamp.glb"]);
+    cx.update(|cx| {
+        for path in &paths {
+            recent::remember(path, cx).unwrap();
+        }
+    });
+    let (viewer, cx) = cx.add_window_view(|window, cx| Viewer::new(font("Helvetica"), window, cx));
     cx.run_until_parked();
-    assert_eq!(name(cx), "Cube");
+    let held = |cx: &mut VisualTestContext| viewer.update(cx, |viewer, _| viewer.held_paths());
+    assert!(shows(cx, "welcome-recent-1") && shows(cx, "empty-panel"));
+    // Newest first.
+    cx.simulate_keystrokes("cmd-2");
+    assert_eq!(held(cx), std::slice::from_ref(&paths[0]));
+    assert!(!shows(cx, "empty-panel") && !shows(cx, "empty-canvas"));
 
-    cx.simulate_keystrokes("cmd-o");
-    cx.simulate_path_prompt_response(|_| Some(vec![model.clone()]));
-    cx.run_until_parked();
-    assert_eq!(name(cx), "triangle.gltf");
+    cx.simulate_keystrokes("cmd-w");
+    click(cx, "welcome-recent-0");
+    assert!(held(cx).contains(&paths[0]));
+    cx.simulate_keystrokes("cmd-w");
+    click(cx, "panel-recent");
+    assert!(shows(cx, "file-picker"));
+    cx.simulate_keystrokes("escape");
+    click(cx, "start-extensions");
+    assert!(shows(cx, "extensions-page"));
 }

@@ -1,0 +1,6 @@
+id = "ayu-theme"
+name = "Ayu"
+version = "1.0.0"
+schema_version = 1
+authors = ["Zed Industries"]
+description = "The Ayu themes, as bundled with Zed."

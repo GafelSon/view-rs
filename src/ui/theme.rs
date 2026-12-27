@@ -1,16 +1,32 @@
-//! The colors of the window.
+//! One look for every theme: a flat frame without lines, in the color of the
+//! panels, and what the user works on is an island in it.
 
-use gpui::{Rgba, rgb};
+use ui::prelude::*;
 
-use crate::services::renderer::BACKGROUND;
+/// The button and a gap on each side.
+pub(crate) const RIBBON: Pixels = px(44.);
+/// The canvas bar, a little lower than Zed's 32, and a ribbon item.
+pub(crate) const NAV: Pixels = px(28.);
 
-pub const TEXT: u32 = 0xe0e0e0;
-pub const ERROR: u32 = 0xff8080;
-pub const BUTTON: u32 = 0x3a3f47;
-pub const BUTTON_HOVER: u32 = 0x4a515c;
+/// Between an island and the edge of the window or of a part without room of
+/// its own.
+pub(crate) const GAP: Pixels = px(8.);
+const ROUND: Pixels = px(10.);
 
-/// The same as behind the model, so that the picture has no visible border.
-pub fn background() -> Rgba {
-    let [b, g, r, _] = BACKGROUND;
-    rgb(u32::from_be_bytes([0, r, g, b]))
+pub trait Look: Styled + Sized {
+    /// Where the user works.
+    fn island(self, cx: &App) -> Self {
+        let colors = cx.theme().colors();
+        self.bg(colors.editor_background)
+            .rounded(ROUND)
+            .border_1()
+            .border_color(colors.border)
+    }
+
+    /// For a bar along the top of an island: GPUI does not cut it to the corners.
+    fn island_top(self) -> Self {
+        self.rounded_t(ROUND - px(1.))
+    }
 }
+
+impl<T: Styled> Look for T {}

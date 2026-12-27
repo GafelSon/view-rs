@@ -1,0 +1,6 @@
+id = "gafelson-theme"
+name = "Gafelson Theme"
+version = "1.2.0"
+schema_version = 1
+authors = ["gafelson"]
+description = "Dark roots, vivid variants."

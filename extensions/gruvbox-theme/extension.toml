@@ -1,0 +1,6 @@
+id = "gruvbox-theme"
+name = "Gruvbox"
+version = "1.0.0"
+schema_version = 1
+authors = ["Zed Industries"]
+description = "The Gruvbox themes, as bundled with Zed."

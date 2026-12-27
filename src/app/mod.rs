@@ -1,70 +1,179 @@
 //! The state of the app, and what the user can do. `ui` shows it.
 
-mod drawing;
+mod actions;
+mod extensions;
 mod input;
+mod keymap;
+pub mod keys;
+mod menus;
 mod open;
 mod pick;
+mod themes;
 
 use std::path::PathBuf;
 
-use gpui::{Context, FocusHandle, Pixels, Point, Task, Window};
+use gpui::{FocusHandle, Font};
+use theme::LoadThemes;
+use ui::prelude::*;
+
+pub use actions::*;
+pub(crate) use extensions::Filter;
+pub(crate) use keymap::Editing;
+pub(crate) use open::Held;
+#[cfg(test)]
+pub(crate) use open::KEEP;
+pub(crate) use pick::Picker;
+pub(crate) use themes::Selector;
 
 use crate::{
-    models::{Camera, Model},
-    utils::usage,
+    models::extension::Extension,
+    services::{colors, extensions::Folders},
 };
-use drawing::Drawing;
+
+pub(crate) const PANEL: Pixels = px(320.);
+
+/// What the ribbon chooses.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum View {
+    Models,
+    Extensions,
+    Diagnostics,
+    Keymap,
+}
+
+/// What is dragged by the right edge of the canvas.
+pub(crate) struct ResizeCanvas;
 
 pub struct Viewer {
-    pub(crate) model: Option<Model>,
-    pub(crate) name: String,
-    /// Why the last file could not be opened.
-    pub(crate) error: Option<String>,
-    /// Replacing a task cancels it, so the latest file wins.
-    pub(crate) loading: Option<Task<()>>,
-    pub(crate) dialog: Option<Task<()>>,
-    pub(crate) camera: Camera,
-    /// Where the pointer was during a drag.
-    pub(crate) drag_from: Option<Point<Pixels>>,
+    pub(crate) font: Font,
     pub(crate) focus: FocusHandle,
-    pub(crate) drawing: Drawing,
-    /// Processor and memory use, once a first second has passed.
-    pub(crate) usage: Option<String>,
-    _monitor: Task<()>,
+    /// The canvas takes the room of the ribbon and the right panel.
+    pub(crate) full_screen: bool,
+    /// Whether the right panel is shown, outside full screen.
+    pub(crate) right_open: bool,
+    /// The width the canvas leaves free on the right. Below `PANEL` it covers
+    /// the panel, which stays as it is; above, the panel widens.
+    pub(crate) right_room: Pixels,
+    pub(crate) view: View,
+    /// Read each time their view is opened.
+    pub(crate) extensions: Vec<Result<Extension, String>>,
+    pub(crate) filter: Filter,
+    /// Shows only the extensions that bring themes.
+    pub(crate) themes_only: bool,
+    /// What is searched for among them.
+    pub(crate) query: String,
+    /// The models kept loaded.
+    pub(crate) held: Vec<Held>,
+    /// The one on the canvas.
+    pub(crate) current: Option<PathBuf>,
+    /// Open while a file is being chosen.
+    pub(crate) picker: Option<Picker>,
+    /// What is searched for among the commands.
+    pub(crate) key_query: String,
+    /// Open while keys are being recorded.
+    pub(crate) editing: Option<Editing>,
+    /// Why the last thing asked for failed.
+    pub(crate) problem: Option<String>,
+    /// Open while a theme is being chosen.
+    pub(crate) selector: Option<Selector>,
+}
+
+/// Settings, colors and keys.
+pub fn init(folders: Folders, cx: &mut App) -> anyhow::Result<()> {
+    folders.prepare().map_err(anyhow::Error::msg)?;
+    cx.set_global(folders);
+    settings::init(cx);
+    theme_settings::init(LoadThemes::JustBase, cx);
+    colors::init(cx)?;
+
+    cx.on_action(|_: &Quit, cx| cx.quit());
+    keys::apply(cx);
+    Ok(())
 }
 
 impl Viewer {
-    /// Shows the file at `path`, or a cube without one.
-    pub fn new(path: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let mut viewer = Self {
-            model: None,
-            name: String::new(),
-            error: None,
-            loading: None,
-            dialog: None,
-            camera: Camera::default(),
-            drag_from: None,
-            focus: cx.focus_handle(),
-            drawing: Drawing::default(),
-            usage: None,
-            _monitor: usage::watch(cx, Self::show_usage),
-        };
-        viewer.focus.focus(window, cx);
-        match path {
-            Some(path) => viewer.open(path, cx),
-            None => {
-                viewer.model = Some(Model::cube());
-                viewer.name = "Cube".into();
-            }
+    pub fn new(font: Font, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let focus = cx.focus_handle();
+        focus.focus(window, cx); // or the shortcut does not arrive
+        Self {
+            font,
+            focus,
+            full_screen: false,
+            right_open: true,
+            right_room: PANEL,
+            view: View::Models,
+            extensions: Vec::new(),
+            filter: Default::default(),
+            themes_only: false,
+            query: String::new(),
+            problem: None,
+            selector: None,
+            held: Vec::new(),
+            current: None,
+            picker: None,
+            key_query: String::new(),
+            editing: None,
         }
-        viewer
     }
 
-    fn show_usage(&mut self, usage: String, cx: &mut Context<Self>) {
-        // Redrawing the window costs more than measuring it.
-        if self.usage.as_ref() != Some(&usage) {
-            self.usage = Some(usage);
-            cx.notify();
+    pub(crate) fn show(&mut self, view: View, cx: &mut Context<Self>) {
+        self.view = view;
+        if view == View::Extensions {
+            self.problem = None;
+            self.reload_extensions(cx);
         }
+        cx.notify();
+    }
+
+    pub(crate) fn open_extensions(
+        &mut self,
+        _: &OpenExtensions,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show(View::Extensions, cx);
+    }
+
+    pub(crate) fn toggle_full_screen(
+        &mut self,
+        _: &ToggleFullScreen,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.full_screen = !self.full_screen;
+        cx.notify();
+    }
+
+    /// From full screen it comes out of it, with the panel.
+    pub(crate) fn toggle_right_dock(
+        &mut self,
+        _: &ToggleRightDock,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.right_open = self.full_screen || !self.right_open;
+        self.full_screen = false;
+        cx.notify();
+    }
+
+    /// Keeps `reason` in the log, and says it where the user is.
+    pub(crate) fn fail(&mut self, reason: impl Into<String>, cx: &mut Context<Self>) {
+        let reason = reason.into();
+        crate::models::journal::error(reason.clone(), cx);
+        self.problem = Some(reason);
+        cx.notify();
+    }
+
+    pub(crate) fn open_diagnostics(
+        &mut self,
+        _: &OpenDiagnostics,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show(View::Diagnostics, cx);
+    }
+
+    pub(crate) fn open_keymap(&mut self, _: &OpenKeymap, _: &mut Window, cx: &mut Context<Self>) {
+        self.show(View::Keymap, cx);
     }
 }

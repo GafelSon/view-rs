@@ -1,0 +1,6 @@
+id = "one-theme"
+name = "One"
+version = "1.0.0"
+schema_version = 1
+authors = ["Zed Industries"]
+description = "The One themes, as bundled with Zed."
