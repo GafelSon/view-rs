@@ -5,6 +5,8 @@ use std::time::Duration;
 use gpui::{Context, Task};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
+use super::footprint::footprint;
+
 /// Calls `show` every second until the returned task is dropped.
 pub fn watch<T: 'static>(
     cx: &mut Context<T>,
@@ -44,46 +46,10 @@ pub fn watch<T: 'static>(
     })
 }
 
-/// The "Memory" figure of Activity Monitor, which counts less than resident size.
-#[cfg(target_os = "macos")]
-fn footprint() -> Option<u64> {
-    let mut info = std::mem::MaybeUninit::<libc::rusage_info_v2>::zeroed();
-    // SAFETY: the flavor matches the struct, which the call only writes into.
-    let status = unsafe {
-        libc::proc_pid_rusage(
-            std::process::id() as libc::c_int,
-            libc::RUSAGE_INFO_V2,
-            info.as_mut_ptr().cast(),
-        )
-    };
-    // SAFETY: zeroed is a valid value for this plain struct of integers.
-    (status == 0).then(|| unsafe { info.assume_init() }.ri_phys_footprint)
-}
-
-#[cfg(not(target_os = "macos"))]
-fn footprint() -> Option<u64> {
-    None
-}
-
 /// Shares of the whole computer. `cpu` is a percentage of one core, as `top` shows it.
-fn describe(cpu: f32, cores: usize, bytes: u64, total: u64) -> String {
+pub(crate) fn describe(cpu: f32, cores: usize, bytes: u64, total: u64) -> String {
     let cpu = cpu / cores as f32;
     let memory = bytes as f64 * 100.0 / total.max(1) as f64;
     let megabytes = bytes as f64 / (1024.0 * 1024.0);
-    format!(
-        "This app, share of this computer: CPU {cpu:.1}%  ·  Memory {memory:.1}% ({megabytes:.0} MB)"
-    )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn usage_is_a_share_of_the_whole_computer() {
-        // One core of ten fully busy, and 160 MB of 16 GB.
-        let line = describe(100.0, 10, 160 << 20, 16 << 30);
-        assert!(line.contains("CPU 10.0%"), "{line}");
-        assert!(line.contains("Memory 1.0% (160 MB)"), "{line}");
-    }
+    format!("CPU {cpu:.1}%  ·  Memory {memory:.1}% ({megabytes:.0} MB)")
 }

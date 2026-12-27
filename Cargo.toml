@@ -1,6 +1,8 @@
 [package]
 name = "view-rs"
 version = "0.1.0"
+authors = ["Soheil Fouladvandi <@gafelson>"]
+description = "A small, light viewer for glTF models"
 edition = "2024"
 
 [dependencies]
@@ -15,3 +17,8 @@ gpui = { version = "0.3.0", features = ["test-support"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2.192"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true
