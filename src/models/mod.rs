@@ -1,5 +1,6 @@
 //! The model in memory, and where it is seen from.
 
+mod blocks;
 mod bounds;
 pub(crate) mod camera;
 mod cube;

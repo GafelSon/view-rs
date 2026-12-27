@@ -17,14 +17,6 @@ pub struct Triangle {
     pub shade: f32,
 }
 
-/// The pixels along one axis that the corners span, inside `within`.
-pub fn cover(points: &[Vec3; 3], axis: usize, within: &Range<usize>) -> Range<usize> {
-    let [a, b, c] = points.map(|p| p[axis]);
-    let low = a.min(b).min(c).max(0.0) as usize;
-    let high = a.max(b).max(c).ceil() as usize;
-    low.max(within.start)..high.min(within.end)
-}
-
 impl Triangle {
     /// `None` if it is seen edge-on.
     pub fn new([a, b, c]: [Vec3; 3]) -> Option<Self> {
@@ -72,4 +64,12 @@ impl Triangle {
     pub fn depth(&self, [_, b, c]: Vec3) -> f32 {
         self.a[2] + b * self.u[2] + c * self.v[2]
     }
+}
+
+/// The pixels along one axis that the corners span, inside `within`.
+pub fn cover(points: &[Vec3; 3], axis: usize, within: &Range<usize>) -> Range<usize> {
+    let [a, b, c] = points.map(|p| p[axis]);
+    let low = a.min(b).min(c).max(0.0) as usize;
+    let high = a.max(b).max(c).ceil() as usize;
+    low.max(within.start)..high.min(within.end)
 }

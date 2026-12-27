@@ -1,4 +1,4 @@
-//! Reports what this process costs, once a second.
+//! Reports what this process costs, every few seconds.
 
 use std::time::Duration;
 
@@ -7,7 +7,10 @@ use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 use super::footprint::footprint;
 
-/// Calls `show` every second until the returned task is dropped.
+/// Measuring and showing it costs something too, so it is not done more often.
+const PAUSE: Duration = Duration::from_secs(5);
+
+/// Calls `show` after a second, then every `PAUSE`, until the returned task is dropped.
 pub fn watch<T: 'static>(
     cx: &mut Context<T>,
     show: impl Fn(&mut T, String, &mut Context<T>) + 'static,
@@ -36,8 +39,10 @@ pub fn watch<T: 'static>(
         // Processor use is measured between two samples; this is the first.
         sample();
 
+        let mut pause = Duration::from_secs(1);
         loop {
-            cx.background_executor().timer(Duration::from_secs(1)).await;
+            cx.background_executor().timer(pause).await;
+            pause = PAUSE;
             let line = sample().unwrap_or_else(|| "Usage unavailable".into());
             if view.update(cx, |view, cx| show(view, line, cx)).is_err() {
                 break; // the window is gone

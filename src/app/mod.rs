@@ -1,7 +1,6 @@
 //! The state of the app, and what the user can do. `ui` shows it.
 
 mod drawing;
-
 mod input;
 mod open;
 mod pick;

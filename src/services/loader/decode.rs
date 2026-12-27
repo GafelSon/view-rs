@@ -27,13 +27,8 @@ pub fn decode(texture: &gltf::Texture, base: &Path, buffers: &[Data]) -> Result<
     }
     keep_bytes(&mut pixels, step, keep);
     let sampler = texture.sampler();
-    Ok(Texture {
-        width,
-        height,
-        pixels,
-        gray: keep.len() == 1,
-        wrap: [sampler.wrap_s(), sampler.wrap_t()],
-    })
+    let wrap = [sampler.wrap_s(), sampler.wrap_t()];
+    Ok(Texture::new([width, height], pixels, keep.len() == 1, wrap))
 }
 
 /// Bytes per pixel, and which to keep: gray, or red, green and blue. 16-bit
