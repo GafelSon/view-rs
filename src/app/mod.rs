@@ -1,6 +1,7 @@
 //! The state of the app, and what the user can do. `ui` shows it.
 
 mod actions;
+mod drawing;
 mod extensions;
 mod input;
 mod keymap;
@@ -17,6 +18,7 @@ use theme::LoadThemes;
 use ui::prelude::*;
 
 pub use actions::*;
+pub(crate) use drawing::Drawing;
 pub(crate) use extensions::Filter;
 pub(crate) use keymap::Editing;
 pub(crate) use open::Held;
@@ -66,6 +68,8 @@ pub struct Viewer {
     pub(crate) held: Vec<Held>,
     /// The one on the canvas.
     pub(crate) current: Option<PathBuf>,
+    /// The picture of the model on the canvas.
+    pub(crate) drawing: Drawing,
     /// Open while a file is being chosen.
     pub(crate) picker: Option<Picker>,
     /// What is searched for among the commands.
@@ -110,6 +114,7 @@ impl Viewer {
             selector: None,
             held: Vec::new(),
             current: None,
+            drawing: Default::default(),
             picker: None,
             key_query: String::new(),
             editing: None,

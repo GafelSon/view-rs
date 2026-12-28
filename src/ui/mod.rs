@@ -20,6 +20,9 @@ use crate::app::{OpenRecent1, OpenRecent2, OpenRecent3, OpenRecent4, OpenRecent5
 
 impl Render for Viewer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // A model that was closed or left takes its picture with it.
+        let current = self.current_model().cloned();
+        self.drawing.keep_only(current.as_ref(), window);
         let ribbon = (!self.full_screen).then(|| self.ribbon(cx));
         let content = self.work_area(window, cx);
         let theme_selector = self.theme_selector(cx);

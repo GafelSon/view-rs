@@ -1,4 +1,4 @@
-# GafView window (no viewer yet)
+# GafView
 
     cargo run
     cargo test
@@ -22,7 +22,6 @@ Still to settle then:
 
 - view-rs uses gpui 0.3.0 from crates.io; this uses Zed's pinned gpui. view-rs
   has to move to this one.
-- The renderer paints a fixed background color. It has to come from the theme.
 
 After changing a dependency in `Cargo.toml`, remove the `[source]` parts of
 `.cargo/config.toml`, run `cargo vendor`, put the new ones back, and restore

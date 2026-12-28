@@ -1,6 +1,6 @@
 //! The canvas, the right panel beside it, and the edge between them.
 
-use gpui::{DragMoveEvent, Empty, ExternalPaths, MouseButton, MouseUpEvent};
+use gpui::{DragMoveEvent, Empty, ExternalPaths, MouseButton, MouseUpEvent, canvas};
 use ui::{Tooltip, prelude::*};
 
 use super::{
@@ -82,10 +82,10 @@ impl Viewer {
                     }
                 }),
             );
-        let bytes = match self.current_data() {
-            Some(Ok(data)) => Some(data.len() as u64),
-            _ => None,
-        };
+        let bytes = self
+            .current_held()
+            .filter(|held| matches!(held.model, Some(Ok(_))))
+            .map(|held| held.bytes);
         let status_bar = self.status_bar(cx).into_any_element();
         let empty = self
             .current
@@ -111,14 +111,14 @@ impl Viewer {
             View::Diagnostics => self.diagnostics_page(cx).into_any_element(),
             View::Keymap => self.keymap_page(cx).into_any_element(),
             View::Models if self.current.is_none() => self.empty_canvas(cx).into_any_element(),
-            View::Models => {
-                let (text, color) = self.canvas_text();
-                h_flex()
+            View::Models => match self.canvas_text() {
+                Some((text, color)) => h_flex()
                     .flex_1()
                     .justify_center()
                     .child(Label::new(text).color(color))
-                    .into_any_element()
-            }
+                    .into_any_element(),
+                None => self.model(cx).into_any_element(),
+            },
         };
         v_flex()
             // Nothing under it gets the pointer.
@@ -130,6 +130,22 @@ impl Viewer {
             })
             .child(self.canvas_nav(with_buttons, cx))
             .child(v_flex().flex_1().min_h_0().child(page))
+    }
+
+    /// The model on the canvas, in all the room under the bar.
+    fn model(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let viewer = cx.entity();
+        canvas(
+            |_, _, _| {},
+            move |bounds, _, window, cx| {
+                viewer.update(cx, |viewer, _| {
+                    if let Some(model) = viewer.current_model().cloned() {
+                        viewer.drawing.paint(&model, bounds, window);
+                    }
+                })
+            },
+        )
+        .size_full()
     }
 
     /// Looks and works like the toolbar of Zed's agent panel.

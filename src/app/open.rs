@@ -11,8 +11,11 @@ use ui::prelude::*;
 
 use super::{CloseFile, View, Viewer};
 use crate::{
-    models::journal,
-    services::recent::{self as files, recent},
+    models::{Model, journal},
+    services::{
+        loader::load,
+        recent::{self as files, recent},
+    },
     utils::file,
 };
 
@@ -21,9 +24,10 @@ pub(crate) const KEEP: Duration = Duration::from_secs(120);
 
 pub(crate) struct Held {
     pub(crate) path: PathBuf,
-    /// Without one it is still loading. Until view-rs is connected, the model is
-    /// the bytes of its file.
-    pub(crate) data: Option<Result<Arc<[u8]>, String>>,
+    /// Without one it is still loading.
+    pub(crate) model: Option<Result<Arc<Model>, String>>,
+    /// The size of the file.
+    pub(crate) bytes: u64,
     /// When the file was last written, to load it again if that changes.
     pub(crate) written: Option<SystemTime>,
     pub(crate) _loading: Task<()>,
@@ -79,31 +83,32 @@ impl Viewer {
         let written = written(path);
         if let Some(index) = self.held.iter().position(|held| held.path == path) {
             let held = self.held.remove(index);
-            if held.written == written && !matches!(held.data, Some(Err(_))) {
+            if held.written == written && !matches!(held.model, Some(Err(_))) {
                 self.held.insert(0, held);
                 return;
             }
         }
         let file = path.to_path_buf();
-        let read = cx.background_spawn(async move {
-            std::fs::read(file)
-                .map(Arc::<[u8]>::from)
-                .map_err(|error| error.to_string())
-        });
+        let read = cx.background_spawn(async move { load(&file).map(Arc::new) });
         let file = path.to_path_buf();
         let loading = cx.spawn(async move |viewer, cx| {
-            let data = read.await;
+            let model = read.await;
             // Fails only if the window is already gone.
             _ = viewer.update(cx, |viewer, cx| {
                 if let Some(held) = viewer.held.iter_mut().find(|held| held.path == file) {
                     let name = file::name(&file);
-                    match &data {
-                        Ok(_) => journal::info(format!("Loaded {name}"), cx),
+                    match &model {
+                        Ok(model) => {
+                            journal::info(format!("Loaded {name}"), cx);
+                            if let Some(warning) = &model.warning {
+                                journal::error(format!("{name}: {warning}"), cx);
+                            }
+                        }
                         Err(reason) => {
                             journal::error(format!("Could not load {name}: {reason}"), cx)
                         }
                     }
-                    held.data = Some(data);
+                    held.model = Some(model);
                     cx.notify();
                 }
             });
@@ -112,7 +117,8 @@ impl Viewer {
             0,
             Held {
                 path: path.into(),
-                data: None,
+                model: None,
+                bytes: std::fs::metadata(path).map_or(0, |file| file.len()),
                 written,
                 _loading: loading,
                 closing: None,
@@ -168,26 +174,26 @@ impl Viewer {
         }
     }
 
-    /// What the canvas says of its model.
-    pub(crate) fn canvas_text(&self) -> (String, Color) {
+    /// What the canvas says instead of showing its model.
+    pub(crate) fn canvas_text(&self) -> Option<(String, Color)> {
         if let Some(problem) = &self.problem {
-            return (problem.clone(), Color::Error);
+            return Some((problem.clone(), Color::Error));
         }
-        let Some(path) = &self.current else {
-            return (String::new(), Color::Muted);
-        };
-        let name = file::name(path);
-        match self.current_data() {
-            None => (format!("Loading {name}…"), Color::Muted),
-            Some(Err(reason)) => (format!("Could not load {name}: {reason}"), Color::Error),
-            Some(Ok(_)) => (name, Color::Muted),
+        let name = file::name(self.current.as_ref()?);
+        match &self.current_held()?.model {
+            None => Some((format!("Loading {name}…"), Color::Muted)),
+            Some(Err(reason)) => Some((format!("Could not load {name}: {reason}"), Color::Error)),
+            Some(Ok(_)) => None,
         }
     }
 
-    pub(crate) fn current_data(&self) -> Option<&Result<Arc<[u8]>, String>> {
+    pub(crate) fn current_held(&self) -> Option<&Held> {
         let path = self.current.as_ref()?;
-        let held = self.held.iter().find(|held| &held.path == path)?;
-        held.data.as_ref()
+        self.held.iter().find(|held| &held.path == path)
+    }
+
+    pub(crate) fn current_model(&self) -> Option<&Arc<Model>> {
+        self.current_held()?.model.as_ref()?.as_ref().ok()
     }
 
     /// The loaded models, the last shown first.

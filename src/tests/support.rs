@@ -1,5 +1,10 @@
 //! What the tests share.
 
+use std::{
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicUsize, Ordering},
+};
+
 use gpui::{Bounds, Pixels};
 use gpui::{
     Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, TestAppContext, VisualTestContext, font,
@@ -73,20 +78,12 @@ pub(crate) fn theme_name(cx: &mut VisualTestContext) -> String {
     cx.update(|_, cx| cx.theme().name.to_string())
 }
 
-/// Model files in a folder of this test's own.
-pub(crate) fn models(names: &[&str]) -> Vec<std::path::PathBuf> {
-    static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let count = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let folder =
-        std::env::temp_dir().join(format!("gafview-models-{}-{count}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
+/// Model files in a folder of this test's own, one triangle each.
+pub(crate) fn models(names: &[&str]) -> Vec<PathBuf> {
+    let folder = Folder::new().keep();
     names
         .iter()
-        .map(|name| {
-            let path = folder.join(name);
-            std::fs::write(&path, "model").unwrap();
-            path
-        })
+        .map(|name| write_model(&folder, name, r#"{"mesh":0}"#, 3))
         .collect()
 }
 
@@ -94,4 +91,73 @@ pub(crate) fn click(cx: &mut VisualTestContext, name: &'static str) {
     let at = bounds(cx, name).center();
     cx.simulate_click(at, Modifiers::none());
     cx.run_until_parked();
+}
+
+/// The corners of one triangle that faces the viewer.
+pub const TRIANGLE: [f32; 9] = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+
+/// A new folder that is deleted at the end of the test.
+pub struct Folder(PathBuf);
+
+impl Folder {
+    pub fn new() -> Self {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let unique = NEXT.fetch_add(1, Ordering::Relaxed);
+        let name = format!("gafview-glb-{}-{unique}", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        std::fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+
+    pub fn write(&self, name: &str, content: impl AsRef<[u8]>) -> PathBuf {
+        let path = self.0.join(name);
+        std::fs::write(&path, content).unwrap();
+        path
+    }
+
+    /// Leaves the folder in place.
+    pub fn keep(self) -> PathBuf {
+        let path = self.0.clone();
+        std::mem::forget(self);
+        path
+    }
+
+    /// A model of one triangle, `TRIANGLE`, as mesh 0 of the given nodes.
+    /// The file claims to have `count` vertices; there are three.
+    pub fn write_model(&self, name: &str, nodes: &str, count: usize) -> PathBuf {
+        write_model(&self.0, name, nodes, count)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// The numbers as a glTF buffer stores them.
+pub fn bytes(values: &[f32]) -> Vec<u8> {
+    values.iter().flat_map(|v| v.to_le_bytes()).collect()
+}
+
+fn write_model(folder: &Path, name: &str, nodes: &str, count: usize) -> PathBuf {
+    std::fs::write(folder.join("t.bin"), bytes(&TRIANGLE)).unwrap();
+    let path = folder.join(name);
+    std::fs::write(
+        &path,
+        format!(
+            r#"{{"asset":{{"version":"2.0"}},"scene":0,"scenes":[{{"nodes":[0]}}],
+                "nodes":[{nodes}],"meshes":[{{"primitives":[{{"attributes":{{"POSITION":0}}}}]}}],
+                "accessors":[{{"bufferView":0,"componentType":5126,"count":{count},"type":"VEC3",
+                  "min":[0,0,0],"max":[1,1,0]}}],
+                "bufferViews":[{{"buffer":0,"byteLength":36}}],
+                "buffers":[{{"uri":"t.bin","byteLength":36}}]}}"#
+        ),
+    )
+    .unwrap();
+    path
 }
