@@ -73,6 +73,10 @@ impl Render for Viewer {
                 self.selector.is_none() && self.picker.is_none() && self.view == View::Extensions,
                 |root| root.on_key_down(cx.listener(Self::search_extensions)),
             )
+            .when(
+                self.selector.is_none() && self.picker.is_none() && self.view == View::Models,
+                |root| root.on_key_down(cx.listener(Self::model_key)),
+            )
             .font(self.font.clone())
             .bg(colors.panel_background)
             .text_color(colors.text)

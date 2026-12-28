@@ -11,7 +11,7 @@ use ui::prelude::*;
 
 use super::{CloseFile, View, Viewer};
 use crate::{
-    models::{Model, journal},
+    models::{Camera, Model, journal},
     services::{
         loader::load,
         recent::{self as files, recent},
@@ -62,6 +62,8 @@ impl Viewer {
         }
         if let Some(first) = models.into_iter().next() {
             self.current = Some(first);
+            self.camera = Camera::default();
+            self.drag_from = None;
         }
         self.keep_current(cx);
         self.view = View::Models;

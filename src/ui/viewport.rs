@@ -1,6 +1,9 @@
 //! The canvas, the right panel beside it, and the edge between them.
 
-use gpui::{DragMoveEvent, Empty, ExternalPaths, MouseButton, MouseUpEvent, canvas};
+use gpui::{
+    DragMoveEvent, Empty, ExternalPaths, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    ScrollEvent, canvas,
+};
 use ui::{Tooltip, prelude::*};
 
 use super::{
@@ -135,19 +138,64 @@ impl Viewer {
     /// The model on the canvas, in all the room under the bar.
     fn model(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let viewer = cx.entity();
-        canvas(
-            |_, _, _| {},
-            move |bounds, _, window, cx| {
-                viewer.update(cx, |viewer, cx| {
-                    if let Some(model) = viewer.current_model().cloned() {
-                        viewer
-                            .drawing
-                            .paint(&model, bounds, window, cx.has_active_drag());
-                    }
-                })
-            },
-        )
-        .size_full()
+        div()
+            .size_full()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|viewer, event: &MouseDownEvent, _, _| {
+                    viewer.drag_from = Some(event.position);
+                }),
+            )
+            .on_mouse_move(cx.listener(Self::turn_model))
+            .on_scroll(cx.listener(Self::zoom_model))
+            .child(
+                canvas(
+                    |_, _, _| {},
+                    move |bounds, _, window, cx| {
+                        viewer.update(cx, |viewer, cx| {
+                            if let Some(model) = viewer.current_model().cloned() {
+                                viewer.drawing.paint(
+                                    &model,
+                                    viewer.camera,
+                                    bounds,
+                                    window,
+                                    cx.has_active_drag(),
+                                );
+                            }
+                        })
+                    },
+                )
+                .size_full(),
+            )
+    }
+
+    pub(crate) fn turn_model(
+        &mut self,
+        event: &MouseMoveEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // The button may have been released outside the window.
+        if event.pressed_button != Some(MouseButton::Left) {
+            self.drag_from = None;
+            return;
+        }
+        if let Some(from) = self.drag_from.replace(event.position) {
+            let moved = event.position - from;
+            self.camera.rotate(f32::from(moved.x), f32::from(moved.y));
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn zoom_model(
+        &mut self,
+        event: &ScrollEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let moved = event.delta.pixel_delta(window.line_height());
+        self.camera.zoom(f32::from(moved.y));
+        cx.notify();
     }
 
     /// Looks and works like the toolbar of Zed's agent panel.

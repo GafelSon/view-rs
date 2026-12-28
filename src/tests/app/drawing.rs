@@ -1,13 +1,13 @@
 use std::{path::PathBuf, sync::Arc};
 
 use gpui::{
-    Bounds, Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, font, point, px,
-    size,
+    Bounds, Entity, Modifiers, MouseButton, ScrollDelta, ScrollEvent, TestAppContext,
+    VisualTestContext, font, point, px, size,
 };
 
 use crate::{
     app::{ToggleRightDock, Viewer, stretched},
-    models::journal::Journal,
+    models::{Camera, journal::Journal},
     services::colors,
     tests::support::*,
 };
@@ -79,6 +79,53 @@ fn a_stretched_picture_scales_around_the_center() {
     let place = Bounds::new(point(100., 50.), size(200., 100.));
     let moved = stretched(place, [400, 400], [600, 600]);
     assert_eq!(moved, Bounds::new(point(150., 75.), size(300., 150.)));
+}
+
+#[gpui::test]
+fn mouse_and_keys_move_the_camera(cx: &mut TestAppContext) {
+    let (viewer, cx) = viewer(cx);
+    open_files(&viewer, models(&["Duck.glb"]), cx);
+    let start = Camera::default();
+    let camera = |cx: &mut VisualTestContext| viewer.read_with(cx, |viewer, _| viewer.camera);
+    let none = Modifiers::default();
+
+    // Moving without the button does nothing.
+    let center = bounds(cx, "canvas-box").center();
+    cx.simulate_mouse_move(center, None, none);
+    assert_eq!(camera(cx), start);
+
+    cx.simulate_mouse_down(center, MouseButton::Left, none);
+    cx.simulate_mouse_move(
+        point(center.x + px(40.), center.y + px(10.)),
+        MouseButton::Left,
+        none,
+    );
+    let mut turned = start;
+    turned.rotate(40.0, 10.0);
+    assert_eq!(camera(cx), turned);
+    cx.run_until_parked();
+    assert_eq!(drawn(&viewer, cx), (2, true), "drawn at the new angle");
+
+    cx.simulate_event(ScrollEvent {
+        position: center,
+        delta: ScrollDelta::Pixels(point(px(0.), px(80.))),
+        ..Default::default()
+    });
+    let mut zoomed = turned;
+    zoomed.zoom(80.0);
+    assert_eq!(camera(cx), zoomed);
+    cx.run_until_parked();
+    assert_eq!(drawn(&viewer, cx), (3, true), "drawn at the new zoom");
+
+    cx.simulate_keystrokes("f");
+    assert_eq!(camera(cx), start);
+    cx.run_until_parked();
+    assert_eq!(drawn(&viewer, cx), (4, true), "drawn at the starting view");
+
+    // A new model starts from the starting view too.
+    viewer.update(cx, |viewer, _| viewer.camera.rotate(30.0, 0.0));
+    open_files(&viewer, models(&["Other.glb"]), cx);
+    assert_eq!(camera(cx), start);
 }
 
 #[gpui::test]

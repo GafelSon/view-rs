@@ -30,7 +30,7 @@ pub(crate) use pick::Picker;
 pub(crate) use themes::Selector;
 
 use crate::{
-    models::extension::Extension,
+    models::{Camera, extension::Extension},
     services::{colors, extensions::Folders},
 };
 
@@ -72,6 +72,10 @@ pub struct Viewer {
     pub(crate) current: Option<PathBuf>,
     /// The picture of the model on the canvas.
     pub(crate) drawing: Drawing,
+    /// Where the model is seen from.
+    pub(crate) camera: Camera,
+    /// Where a left-button drag on the canvas started.
+    pub(crate) drag_from: Option<gpui::Point<Pixels>>,
     /// Open while a file is being chosen.
     pub(crate) picker: Option<Picker>,
     /// What is searched for among the commands.
@@ -117,6 +121,8 @@ impl Viewer {
             held: Vec::new(),
             current: None,
             drawing: Default::default(),
+            camera: Camera::default(),
+            drag_from: None,
             picker: None,
             key_query: String::new(),
             editing: None,

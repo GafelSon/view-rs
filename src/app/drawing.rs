@@ -11,8 +11,8 @@ use crate::{
 
 #[derive(Default)]
 pub struct Drawing {
-    /// The model and view size it was drawn for. Weak, so a closed model is freed.
-    drawn: Option<(Weak<Model>, [usize; 2])>,
+    /// The model, view size and angle it was drawn for. Weak, so a closed model is freed.
+    drawn: Option<(Weak<Model>, [usize; 2], Camera)>,
     /// The picture and its place in the view, in device pixels. `None` if
     /// nothing of the model was in view.
     picture: Option<(Bounds<f32>, Arc<RenderImage>)>,
@@ -22,10 +22,11 @@ pub struct Drawing {
 }
 
 impl Drawing {
-    /// Draws again only if the model or the view size changed.
+    /// Draws again only if the model, view size or camera changed.
     pub fn paint(
         &mut self,
         model: &Arc<Model>,
+        camera: Camera,
         bounds: Bounds<Pixels>,
         window: &mut Window,
         dragging: bool,
@@ -37,14 +38,18 @@ impl Drawing {
             return;
         }
         let same_model = self.drawn_for(model);
-        let changed = !same_model || self.drawn.as_ref().is_some_and(|drawn| drawn.1 != size);
+        let changed = !same_model
+            || self
+                .drawn
+                .as_ref()
+                .is_some_and(|(_, drawn, seen)| *drawn != size || *seen != camera);
         // While the edge is dragged the canvas changes every frame: stretch
         // the last picture, and draw it properly once when the drag ends.
         if changed && !(dragging && same_model) {
             self.release(window); // first, so that the new picture can take its memory
-            let picture = render(model, Camera::default(), size[0], size[1]);
+            let picture = render(model, camera, size[0], size[1]);
             self.picture = picture.and_then(to_image);
-            self.drawn = Some((Arc::downgrade(model), size));
+            self.drawn = Some((Arc::downgrade(model), size, camera));
             #[cfg(test)]
             {
                 self.count += 1;
@@ -64,7 +69,7 @@ impl Drawing {
     fn drawn_for(&self, model: &Arc<Model>) -> bool {
         self.drawn
             .as_ref()
-            .and_then(|(drawn, _)| drawn.upgrade())
+            .and_then(|(drawn, _, _)| drawn.upgrade())
             .is_some_and(|drawn| Arc::ptr_eq(&drawn, model))
     }
 
@@ -85,7 +90,7 @@ impl Drawing {
         let Some((place, image)) = &self.picture else {
             return;
         };
-        let drawn = self.drawn.as_ref().map_or(size, |drawn| drawn.1);
+        let drawn = self.drawn.as_ref().map_or(size, |(_, drawn, _)| *drawn);
         let place = stretched(*place, drawn, size);
         let place = Bounds::new(
             bounds.origin + place.origin.map(|v| px(v / scale)),

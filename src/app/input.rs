@@ -4,7 +4,7 @@ use gpui::{KeyDownEvent, Keystroke};
 use ui::prelude::*;
 
 use super::{Viewer, keymap::MOST_STROKES};
-use crate::services::colors;
+use crate::{models::Camera, services::colors};
 
 /// A key that types something would be taken from the searches.
 pub(crate) fn types(stroke: &Keystroke) -> bool {
@@ -15,6 +15,21 @@ pub(crate) fn types(stroke: &Keystroke) -> bool {
 }
 
 impl Viewer {
+    /// `F` returns the model to its starting angle and zoom.
+    pub(crate) fn model_key(
+        &mut self,
+        event: &KeyDownEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let key = &event.keystroke;
+        if key.key == "f" && !key.modifiers.modified() {
+            self.camera = Camera::default();
+            self.drag_from = None;
+            cx.notify();
+        }
+    }
+
     pub(crate) fn file_key(
         &mut self,
         event: &KeyDownEvent,
