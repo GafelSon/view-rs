@@ -147,6 +147,8 @@ impl Viewer {
                 }),
             )
             .on_mouse_move(cx.listener(Self::turn_model))
+            .on_mouse_up(MouseButton::Left, cx.listener(Self::release_turn))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::release_turn))
             .on_scroll(cx.listener(Self::zoom_model))
             .child(
                 canvas(
@@ -160,6 +162,7 @@ impl Viewer {
                                     bounds,
                                     window,
                                     cx.has_active_drag(),
+                                    viewer.drag_from.is_some(),
                                 );
                             }
                         })
@@ -177,12 +180,25 @@ impl Viewer {
     ) {
         // The button may have been released outside the window.
         if event.pressed_button != Some(MouseButton::Left) {
-            self.drag_from = None;
+            if self.drag_from.take().is_some() {
+                cx.notify();
+            }
             return;
         }
         if let Some(from) = self.drag_from.replace(event.position) {
             let moved = event.position - from;
             self.camera.rotate(f32::from(moved.x), f32::from(moved.y));
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn release_turn(
+        &mut self,
+        _: &MouseUpEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.drag_from.take().is_some() {
             cx.notify();
         }
     }

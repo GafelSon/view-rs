@@ -95,16 +95,21 @@ fn mouse_and_keys_move_the_camera(cx: &mut TestAppContext) {
     assert_eq!(camera(cx), start);
 
     cx.simulate_mouse_down(center, MouseButton::Left, none);
-    cx.simulate_mouse_move(
-        point(center.x + px(40.), center.y + px(10.)),
-        MouseButton::Left,
-        none,
-    );
+    let dragged = point(center.x + px(40.), center.y + px(10.));
+    cx.simulate_mouse_move(dragged, MouseButton::Left, none);
     let mut turned = start;
     turned.rotate(40.0, 10.0);
     assert_eq!(camera(cx), turned);
     cx.run_until_parked();
-    assert_eq!(drawn(&viewer, cx), (2, true), "drawn at the new angle");
+    assert_eq!(
+        drawn(&viewer, cx),
+        (2, true),
+        "preview drawn while dragging"
+    );
+
+    cx.simulate_mouse_up(dragged, MouseButton::Left, none);
+    cx.run_until_parked();
+    assert_eq!(drawn(&viewer, cx), (3, true), "full picture after release");
 
     cx.simulate_event(ScrollEvent {
         position: center,
@@ -115,12 +120,12 @@ fn mouse_and_keys_move_the_camera(cx: &mut TestAppContext) {
     zoomed.zoom(80.0);
     assert_eq!(camera(cx), zoomed);
     cx.run_until_parked();
-    assert_eq!(drawn(&viewer, cx), (3, true), "drawn at the new zoom");
+    assert_eq!(drawn(&viewer, cx), (4, true), "drawn at the new zoom");
 
     cx.simulate_keystrokes("f");
     assert_eq!(camera(cx), start);
     cx.run_until_parked();
-    assert_eq!(drawn(&viewer, cx), (4, true), "drawn at the starting view");
+    assert_eq!(drawn(&viewer, cx), (5, true), "drawn at the starting view");
 
     // A new model starts from the starting view too.
     viewer.update(cx, |viewer, _| viewer.camera.rotate(30.0, 0.0));

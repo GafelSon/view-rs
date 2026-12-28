@@ -30,6 +30,7 @@ impl Drawing {
         bounds: Bounds<Pixels>,
         window: &mut Window,
         dragging: bool,
+        turning: bool,
     ) {
         let scale = window.scale_factor();
         let size = [bounds.size.width, bounds.size.height];
@@ -37,19 +38,26 @@ impl Drawing {
         if size.contains(&0) {
             return;
         }
+        // Half the pixels while turning keeps the drag responsive; the full
+        // picture is drawn once the button is released.
+        let drawn_size = if turning {
+            size.map(|side| (side / 2).max(1))
+        } else {
+            size
+        };
         let same_model = self.drawn_for(model);
         let changed = !same_model
             || self
                 .drawn
                 .as_ref()
-                .is_some_and(|(_, drawn, seen)| *drawn != size || *seen != camera);
+                .is_some_and(|(_, drawn, seen)| *drawn != drawn_size || *seen != camera);
         // While the edge is dragged the canvas changes every frame: stretch
         // the last picture, and draw it properly once when the drag ends.
         if changed && !(dragging && same_model) {
             self.release(window); // first, so that the new picture can take its memory
-            let picture = render(model, camera, size[0], size[1]);
+            let picture = render(model, camera, drawn_size[0], drawn_size[1]);
             self.picture = picture.and_then(to_image);
-            self.drawn = Some((Arc::downgrade(model), size, camera));
+            self.drawn = Some((Arc::downgrade(model), drawn_size, camera));
             #[cfg(test)]
             {
                 self.count += 1;
