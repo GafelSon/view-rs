@@ -7,6 +7,7 @@ fn dragging_turns_with_the_pointer_and_never_flips() {
         yaw: 0.0,
         pitch: 0.0,
         zoom: 1.0,
+        ..Default::default()
     };
     camera.rotate(20.0, 0.0);
     assert!(

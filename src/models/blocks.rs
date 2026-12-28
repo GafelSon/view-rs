@@ -34,6 +34,16 @@ impl Blocks {
         Self { across, list }
     }
 
+    /// The number of blocks in a row and in a column, and their bytes.
+    pub fn raw(&self) -> ([usize; 2], &[u8]) {
+        let size = [self.across, self.list.len() / self.across];
+        // SAFETY: a `Block` is only bytes, with no padding between them.
+        let bytes = unsafe {
+            std::slice::from_raw_parts(self.list.as_ptr().cast(), size_of_val(&self.list[..]))
+        };
+        (size, bytes)
+    }
+
     #[inline(always)] // runs for every pixel drawn
     pub fn color(&self, x: usize, y: usize) -> [u8; 3] {
         let block = &self.list[y / SIDE * self.across + x / SIDE];
@@ -48,6 +58,8 @@ impl Blocks {
     }
 }
 
+/// Twelve bytes, which the shader of the graphics processor reads too.
+#[repr(C)]
 struct Block {
     ends: [[u8; 3]; 2],
     /// Three bits per pixel, row by row, lowest first.

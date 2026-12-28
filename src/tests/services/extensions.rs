@@ -68,3 +68,24 @@ fn an_extension_brings_its_themes_and_takes_them_away(cx: &mut TestAppContext) {
         assert!(!has_ayu(cx));
     });
 }
+
+#[test]
+fn the_first_start_installs_every_extension() {
+    let folder = Folder::new();
+    let folders = Folders {
+        installed: folder.path().join("installed"),
+        ..Folders::of_the_app()
+    };
+    folders.prepare().unwrap();
+    for feature in ["grid", "navigator", "opengl", "processor", "inspector"] {
+        assert!(folders.has(feature), "{feature}");
+    }
+}
+
+#[test]
+fn every_bundled_feature_has_a_category() {
+    let found = crate::services::extensions::read(&Folders::of_the_app().catalog);
+    for extension in found.iter().flatten().filter(|e| !e.features.is_empty()) {
+        assert!(extension.category().is_some(), "{}", extension.name);
+    }
+}

@@ -39,7 +39,9 @@ fn load_colored(name: &str, material: &str, colors: bool) -> Model {
 
 /// Which of red, green and blue appear in the drawn surface.
 fn channels(model: Model) -> [bool; 3] {
-    let pixels = render(&model, Camera::default(), 200, 200).unwrap().pixels;
+    let pixels = render(&model, Camera::default(), 200, 200, false)
+        .unwrap()
+        .pixels;
     let surface: Vec<_> = pixels
         .as_chunks::<4>()
         .0

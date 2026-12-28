@@ -1,10 +1,14 @@
 //! What the window looks like.
 
+mod cards;
 mod diagnostics_page;
 mod extensions_page;
 mod file_picker;
+pub(crate) mod inspector;
 mod keymap_page;
+mod navigator;
 mod panel;
+mod processor;
 mod ribbon;
 mod status_bar;
 pub mod theme;

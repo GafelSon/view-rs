@@ -14,7 +14,7 @@ fn no_covered_pixel_is_left_out() {
     for scroll in [0.0, 200.0, 300.0] {
         camera.zoom(scroll);
         camera.rotate(35.0, -25.0);
-        let picture = render(&model, camera, VIEW[0], VIEW[1]).unwrap();
+        let picture = render(&model, camera, VIEW[0], VIEW[1], false).unwrap();
         for corners in in_view(&model, camera) {
             for (x, y) in (0..VIEW[1]).flat_map(|y| (0..VIEW[0]).map(move |x| (x, y))) {
                 if is_inside(corners, [x as f32 + 0.5, y as f32 + 0.5]) {

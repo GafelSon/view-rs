@@ -38,4 +38,22 @@ impl Model {
             radius,
         }
     }
+
+    pub(crate) fn triangles(&self) -> usize {
+        self.parts.iter().map(|part| part.corners.len()).sum()
+    }
+
+    pub(crate) fn vertices(&self) -> usize {
+        self.parts.iter().map(|part| part.points.len()).sum()
+    }
+
+    /// The sides of the box around the model, along x, y and z.
+    pub(crate) fn extent(&self) -> Vec3 {
+        // From the boxes of the clusters, of which there are few.
+        let boxes = self.parts.iter().flat_map(|part| &part.boxes);
+        let corners = boxes.flat_map(|b| {
+            [-1.0, 1.0].map(|side| std::array::from_fn(|i| b.center[i] + side * b.half[i]))
+        });
+        Box3::around(corners).half.map(|half| 2.0 * half)
+    }
 }

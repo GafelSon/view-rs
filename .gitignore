@@ -4,5 +4,6 @@
 /recent.toml
 /theme.toml
 /keymap.toml
+/layout.toml
 .DS_Store
 /screenshot*.png

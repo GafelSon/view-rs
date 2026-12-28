@@ -12,6 +12,10 @@ pub struct Camera {
     pub(crate) yaw: f32,
     pub(crate) pitch: f32,
     pub(crate) zoom: f32,
+    /// How far the model is moved right and down, in shorter sides of the view.
+    pub(crate) pan: [f32; 2],
+    /// Set once chosen. Until then the floor comes with perspective.
+    pub(crate) perspective: Option<bool>,
 }
 
 impl Default for Camera {
@@ -21,6 +25,8 @@ impl Default for Camera {
             yaw: -35.0,
             pitch: 25.0,
             zoom: 1.0,
+            pan: [0.0; 2],
+            perspective: None,
         }
     }
 }
@@ -36,6 +42,22 @@ impl Camera {
     pub fn zoom(&mut self, scroll: f32) {
         let (min, max) = ZOOM_LIMITS;
         self.zoom = (self.zoom * (scroll * ZOOM_SPEED).exp()).clamp(min, max);
+    }
+
+    /// Looks from these angles, which may be straight from above or below.
+    pub fn look(&mut self, yaw: f32, pitch: f32) {
+        (self.yaw, self.pitch) = (yaw, pitch);
+    }
+
+    /// Moves the model by `dx`, `dy` in a view whose shorter side is `side`.
+    pub fn move_by(&mut self, dx: f32, dy: f32, side: f32) {
+        let side = side.max(1.0);
+        self.pan = [self.pan[0] + dx / side, self.pan[1] + dy / side];
+    }
+
+    /// `usual` is what holds while nothing is chosen.
+    pub fn toggle_perspective(&mut self, usual: bool) {
+        self.perspective = Some(!self.perspective.unwrap_or(usual));
     }
 
     pub(crate) fn turn(&self) -> impl Fn(Vec3) -> Vec3 + use<> {

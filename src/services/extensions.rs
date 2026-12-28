@@ -77,6 +77,13 @@ impl Folders {
         Ok(())
     }
 
+    /// Whether an installed extension switches `feature` on.
+    pub fn has(&self, feature: &str) -> bool {
+        let found = read(&self.installed);
+        let mut all = found.iter().flatten();
+        all.any(|extension| extension.features.iter().any(|f| f == feature))
+    }
+
     /// The installed ones, then those of the catalog that are not.
     pub fn list(&self) -> Vec<Result<Extension, String>> {
         let mut all = read(&self.installed);

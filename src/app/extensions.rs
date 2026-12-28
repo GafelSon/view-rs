@@ -4,12 +4,13 @@ use std::path::Path;
 
 use ui::prelude::*;
 
-use super::Viewer;
+use super::{Usage, Viewer};
 use crate::{
     models::{extension::Extension, journal},
     services::{
         colors,
         extensions::{self, Folders},
+        renderer,
     },
 };
 
@@ -34,6 +35,7 @@ impl Filter {
 
 impl Viewer {
     pub(crate) fn reload_extensions(&mut self, cx: &mut Context<Self>) {
+        self.apply_features(cx);
         self.extensions = cx.global::<Folders>().list();
         // A broken one is logged once, not each time the page is opened.
         for reason in self
@@ -44,6 +46,25 @@ impl Viewer {
             journal::error_once(reason.clone(), cx);
         }
         cx.notify();
+    }
+
+    /// Switches on what the installed extensions bring, and off the rest.
+    pub(crate) fn apply_features(&mut self, cx: &mut Context<Self>) {
+        self.drawing.set_grid(cx.global::<Folders>().has("grid"));
+        self.navigator = cx.global::<Folders>().has("navigator");
+        self.inspector = cx.global::<Folders>().has("inspector");
+        let wanted = cx.global::<Folders>().has("opengl");
+        if wanted != (self.drawing.renderer() != "CPU") {
+            match wanted.then(renderer::gpu).transpose() {
+                Ok(gpu) => self.drawing.set_gpu(gpu),
+                Err(reason) => journal::error_once(format!("{reason}. The CPU draws instead."), cx),
+            }
+        }
+        if !cx.global::<Folders>().has("processor") {
+            self.usage = None;
+        } else if self.usage.is_none() {
+            self.usage = Some(Usage::watch(cx));
+        }
     }
 
     /// As in Zed, installing themes offers them at once.

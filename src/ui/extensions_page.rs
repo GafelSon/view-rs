@@ -7,7 +7,7 @@ use ui::{
 
 use crate::{
     app::{Filter, Viewer},
-    models::extension::Extension,
+    models::extension::{Category, Extension},
 };
 
 impl Viewer {
@@ -22,7 +22,9 @@ impl Viewer {
             .iter()
             .filter_map(|found| match found {
                 Ok(extension) => (self.filter.shows(extension)
-                    && !(self.themes_only && extension.themes.is_empty())
+                    && self
+                        .category
+                        .is_none_or(|c| extension.category() == Some(c))
                     && extension.matches(&query))
                 .then(|| self.card(extension, cx).into_any_element()),
                 Err(reason) => Some(
@@ -68,22 +70,25 @@ impl Viewer {
             .flex_none()
             .child(tabs);
         // The kinds of extension, as Zed lists them under the search box.
-        let kind = |id: &'static str, label: &'static str, themes_only| {
-            let button = Button::new(id, label)
+        let kind = |category: Option<Category>| {
+            let label = category.map_or("All", Category::name);
+            let id = format!("kind-{}", label.to_lowercase());
+            let button = Button::new(SharedString::from(id.clone()), label)
                 // Red text marks the chosen one; a box shows only under the pointer.
-                .when(self.themes_only == themes_only, |button| {
+                .when(self.category == category, |button| {
                     button.color(Color::Accent)
                 })
                 .on_click(cx.listener(move |viewer, _, _, cx| {
-                    viewer.themes_only = themes_only;
+                    viewer.category = category;
                     cx.notify();
                 }));
-            div().debug_selector(move || id.into()).child(button)
+            div().debug_selector(move || id).child(button)
         };
         let kinds = h_flex()
+            .flex_wrap()
             .gap_1()
-            .child(kind("kind-all", "All", false))
-            .child(kind("kind-themes", "Themes", true));
+            .child(kind(None))
+            .children(Category::ALL.map(|category| kind(Some(category))));
         let colors = cx.theme().colors();
         let search = h_flex()
             .h_8()
@@ -148,7 +153,7 @@ impl Viewer {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let action = self.action(extension, cx);
-        let themes = (!extension.themes.is_empty()).then(|| Chip::new("Themes"));
+        let category = extension.category().map(|c| Chip::new(c.name()));
         let colors = cx.theme().colors();
         let name = format!("card-{}", extension.name);
         v_flex()
@@ -172,7 +177,7 @@ impl Viewer {
                                     .size(LabelSize::Small)
                                     .color(Color::Muted),
                             )
-                            .children(themes),
+                            .children(category),
                     )
                     .children(action),
             )

@@ -10,6 +10,7 @@ mod menus;
 mod open;
 mod pick;
 mod themes;
+mod usage;
 
 use std::path::PathBuf;
 
@@ -28,9 +29,13 @@ pub(crate) use open::Held;
 pub(crate) use open::KEEP;
 pub(crate) use pick::Picker;
 pub(crate) use themes::Selector;
+pub(crate) use usage::Usage;
 
 use crate::{
-    models::{Camera, extension::Extension},
+    models::{
+        Camera,
+        extension::{Category, Extension},
+    },
     services::{colors, extensions::Folders},
 };
 
@@ -43,6 +48,15 @@ pub(crate) enum View {
     Extensions,
     Diagnostics,
     Keymap,
+}
+
+/// What a drag over the canvas does.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(crate) enum Tool {
+    #[default]
+    Orbit,
+    Zoom,
+    Pan,
 }
 
 /// What is dragged by the right edge of the canvas.
@@ -62,8 +76,8 @@ pub struct Viewer {
     /// Read each time their view is opened.
     pub(crate) extensions: Vec<Result<Extension, String>>,
     pub(crate) filter: Filter,
-    /// Shows only the extensions that bring themes.
-    pub(crate) themes_only: bool,
+    /// Shows only the extensions of this category.
+    pub(crate) category: Option<Category>,
     /// What is searched for among them.
     pub(crate) query: String,
     /// The models kept loaded.
@@ -76,6 +90,11 @@ pub struct Viewer {
     pub(crate) camera: Camera,
     /// Where a left-button drag on the canvas started.
     pub(crate) drag_from: Option<gpui::Point<Pixels>>,
+    pub(crate) tool: Tool,
+    /// Whether the controls are shown on the canvas.
+    pub(crate) navigator: bool,
+    /// Whether the panel tells what the model is made of.
+    pub(crate) inspector: bool,
     /// Open while a file is being chosen.
     pub(crate) picker: Option<Picker>,
     /// What is searched for among the commands.
@@ -86,6 +105,8 @@ pub struct Viewer {
     pub(crate) problem: Option<String>,
     /// Open while a theme is being chosen.
     pub(crate) selector: Option<Selector>,
+    /// What the app costs, watched only while asked for.
+    pub(crate) usage: Option<Usage>,
 }
 
 /// Settings, colors and keys.
@@ -105,7 +126,7 @@ impl Viewer {
     pub fn new(font: Font, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         focus.focus(window, cx); // or the shortcut does not arrive
-        Self {
+        let mut viewer = Self {
             font,
             focus,
             full_screen: false,
@@ -114,7 +135,7 @@ impl Viewer {
             view: View::Models,
             extensions: Vec::new(),
             filter: Default::default(),
-            themes_only: false,
+            category: None,
             query: String::new(),
             problem: None,
             selector: None,
@@ -123,10 +144,16 @@ impl Viewer {
             drawing: Default::default(),
             camera: Camera::default(),
             drag_from: None,
+            tool: Tool::Orbit,
+            navigator: false,
+            inspector: false,
             picker: None,
             key_query: String::new(),
             editing: None,
-        }
+            usage: None,
+        };
+        viewer.apply_features(cx);
+        viewer
     }
 
     pub(crate) fn show(&mut self, view: View, cx: &mut Context<Self>) {

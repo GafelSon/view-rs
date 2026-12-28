@@ -16,7 +16,7 @@ pub(crate) struct Texture {
 }
 
 /// Row by row from the top.
-enum Pixels {
+pub(crate) enum Pixels {
     Gray(Vec<u8>),
     Rgb(Vec<u8>),
     Packed(Blocks),
@@ -67,5 +67,17 @@ impl Texture {
                 [p[0], p[1], p[2]]
             }
         }
+    }
+
+    pub(crate) fn pixels(&self) -> &Pixels {
+        &self.pixels
+    }
+
+    pub(crate) fn size(&self) -> [usize; 2] {
+        [self.width, self.height]
+    }
+
+    pub(crate) fn wrap(&self) -> [WrappingMode; 2] {
+        self.wrap
     }
 }

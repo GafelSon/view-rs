@@ -18,16 +18,20 @@ pub struct Triangle {
 }
 
 impl Triangle {
+    /// `shape` holds the corners without perspective, which gives the light.
     /// `None` if it is seen edge-on.
-    pub fn new([a, b, c]: [Vec3; 3]) -> Option<Self> {
+    pub fn new([a, b, c]: [Vec3; 3], shape: [Vec3; 3]) -> Option<Self> {
         let u: Vec3 = std::array::from_fn(|i| b[i] - a[i]);
         let v: Vec3 = std::array::from_fn(|i| c[i] - a[i]);
+        let area = u[0] * v[1] - u[1] * v[0];
+        let [p, q, r] = shape;
+        let s: Vec3 = std::array::from_fn(|i| q[i] - p[i]);
+        let t: Vec3 = std::array::from_fn(|i| r[i] - p[i]);
         let normal = [
-            u[1] * v[2] - u[2] * v[1],
-            u[2] * v[0] - u[0] * v[2],
-            u[0] * v[1] - u[1] * v[0],
+            s[1] * t[2] - s[2] * t[1],
+            s[2] * t[0] - s[0] * t[2],
+            s[0] * t[1] - s[1] * t[0],
         ];
-        let area = normal[2];
         let length = normal.iter().map(|n| n * n).sum::<f32>().sqrt();
         if area == 0.0 || !length.is_finite() {
             return None;

@@ -7,3 +7,4 @@ pub mod file;
 pub(crate) mod matrix;
 #[cfg(target_os = "macos")]
 mod pages;
+pub(crate) mod usage;

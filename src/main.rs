@@ -2,7 +2,7 @@
 
 use app_shell::{
     app::{self, Viewer, keys},
-    services::{colors, extensions, recent},
+    services::{colors, extensions, layout, recent},
 };
 use assets::Assets;
 use gpui::{TaskExt as _, TitlebarOptions, WindowBounds, WindowOptions, point, size};
@@ -32,6 +32,8 @@ pub(crate) fn start(cx: &mut App) -> anyhow::Result<()> {
     cx.set_global(recent::Recent::read(recent.into()).map_err(anyhow::Error::msg)?);
     let keymap = concat!(env!("CARGO_MANIFEST_DIR"), "/keymap.toml");
     keys::remember_in(keymap.into(), cx);
+    let arranged = concat!(env!("CARGO_MANIFEST_DIR"), "/layout.toml");
+    cx.set_global(layout::Layout::read(arranged.into()).map_err(anyhow::Error::msg)?);
     cx.on_window_closed(|cx, _| cx.quit()).detach();
 
     let options = WindowOptions {

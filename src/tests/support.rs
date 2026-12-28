@@ -14,10 +14,11 @@ use ui::ActiveTheme as _;
 
 use crate::{
     app::{Viewer, init},
-    services::extensions::Folders,
+    services::extensions::{self, Folders},
 };
 
-/// Starts with everything installed, into a folder of this test's own.
+/// Starts with the themes installed and every feature off, in a folder of this
+/// test's own.
 pub(crate) fn start(cx: &mut TestAppContext) {
     static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let count = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -27,7 +28,12 @@ pub(crate) fn start(cx: &mut TestAppContext) {
         installed,
         ..Folders::of_the_app()
     };
-    cx.update(|cx| init(folders, cx).unwrap());
+    cx.update(|cx| init(folders.clone(), cx).unwrap());
+    for extension in extensions::read(&folders.installed).iter().flatten() {
+        if !extension.features.is_empty() {
+            extensions::uninstall(&extension.folder).unwrap();
+        }
+    }
 }
 
 pub(crate) fn open(cx: &mut TestAppContext) -> &mut VisualTestContext {

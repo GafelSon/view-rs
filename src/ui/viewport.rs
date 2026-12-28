@@ -10,7 +10,10 @@ use super::{
     panel::panel,
     theme::{GAP, Look, NAV},
 };
-use crate::app::{PANEL, ResizeCanvas, ToggleFullScreen, View, Viewer};
+use crate::{
+    app::{PANEL, ResizeCanvas, ToggleFullScreen, Tool, View, Viewer},
+    models::journal,
+};
 
 /// With less of the panel left uncovered, the buttons under it are out of reach.
 pub(crate) const BUTTONS: Pixels = px(60.);
@@ -85,23 +88,13 @@ impl Viewer {
                     }
                 }),
             );
-        let bytes = self
-            .current_held()
-            .filter(|held| matches!(held.model, Some(Ok(_))))
-            .map(|held| held.bytes);
         let status_bar = self.status_bar(cx).into_any_element();
         let empty = self
             .current
             .is_none()
             .then(|| self.empty_panel(cx).into_any_element());
-        let panel = panel(
-            room.max(PANEL),
-            self.current.as_deref(),
-            bytes,
-            status_bar,
-            empty,
-            cx,
-        );
+        let cards = self.cards(cx);
+        let panel = panel(room.max(PANEL), cards, status_bar, empty, cx);
         area.child(panel)
             // The ribbon leaves room of its own on the left.
             .child(canvas.left_0().right(room + GAP))
@@ -138,17 +131,24 @@ impl Viewer {
     /// The model on the canvas, in all the room under the bar.
     fn model(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let viewer = cx.entity();
-        div()
+        let navigator = self.navigator(cx);
+        let model = div()
             .size_full()
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|viewer, event: &MouseDownEvent, _, _| {
+                    viewer.tool = Tool::Orbit;
                     viewer.drag_from = Some(event.position);
                 }),
             )
-            .on_mouse_move(cx.listener(Self::turn_model))
-            .on_mouse_up(MouseButton::Left, cx.listener(Self::release_turn))
-            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::release_turn))
+            // Pressing the wheel and dragging moves the model.
+            .on_mouse_down(
+                MouseButton::Middle,
+                cx.listener(|viewer, event: &MouseDownEvent, _, _| {
+                    viewer.tool = Tool::Pan;
+                    viewer.drag_from = Some(event.position);
+                }),
+            )
             .on_scroll(cx.listener(Self::zoom_model))
             .child(
                 canvas(
@@ -156,7 +156,7 @@ impl Viewer {
                     move |bounds, _, window, cx| {
                         viewer.update(cx, |viewer, cx| {
                             if let Some(model) = viewer.current_model().cloned() {
-                                viewer.drawing.paint(
+                                let failed = viewer.drawing.paint(
                                     &model,
                                     viewer.camera,
                                     bounds,
@@ -164,12 +164,28 @@ impl Viewer {
                                     cx.has_active_drag(),
                                     viewer.drag_from.is_some(),
                                 );
+                                if let Some(reason) = failed {
+                                    let reason = format!("{reason}. The CPU draws instead.");
+                                    journal::error_once(reason, cx);
+                                }
                             }
                         })
                     },
                 )
                 .size_full(),
-            )
+            );
+        // The drag is followed here, so that it goes on over the controls.
+        div()
+            .relative()
+            .size_full()
+            .overflow_hidden()
+            .on_mouse_move(cx.listener(Self::turn_model))
+            .on_mouse_up(MouseButton::Left, cx.listener(Self::release_turn))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::release_turn))
+            .on_mouse_up(MouseButton::Middle, cx.listener(Self::release_turn))
+            .on_mouse_up_out(MouseButton::Middle, cx.listener(Self::release_turn))
+            .child(model)
+            .children(navigator)
     }
 
     pub(crate) fn turn_model(
@@ -179,7 +195,10 @@ impl Viewer {
         cx: &mut Context<Self>,
     ) {
         // The button may have been released outside the window.
-        if event.pressed_button != Some(MouseButton::Left) {
+        if !matches!(
+            event.pressed_button,
+            Some(MouseButton::Left | MouseButton::Middle)
+        ) {
             if self.drag_from.take().is_some() {
                 cx.notify();
             }
@@ -187,7 +206,12 @@ impl Viewer {
         }
         if let Some(from) = self.drag_from.replace(event.position) {
             let moved = event.position - from;
-            self.camera.rotate(f32::from(moved.x), f32::from(moved.y));
+            let (dx, dy) = (f32::from(moved.x), f32::from(moved.y));
+            match self.tool {
+                Tool::Orbit => self.camera.rotate(dx, dy),
+                Tool::Zoom => self.camera.zoom(-dy), // up enlarges
+                Tool::Pan => self.camera.move_by(dx, dy, self.drawing.side),
+            }
             cx.notify();
         }
     }

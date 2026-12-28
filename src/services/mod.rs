@@ -2,6 +2,7 @@
 
 pub mod colors;
 pub mod extensions;
+pub mod layout;
 pub mod loader;
 pub mod recent;
 pub mod renderer;

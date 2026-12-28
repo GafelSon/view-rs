@@ -3,6 +3,7 @@
 use ui::{ListItem, ListItemSpacing, prelude::*};
 
 use crate::app::{View, Viewer};
+use crate::models::extension::Category;
 
 impl Viewer {
     pub(crate) fn theme_selector(
@@ -65,7 +66,7 @@ impl Viewer {
                 Button::new("install-themes", "Install Themes").on_click(cx.listener(
                     |viewer, _, window, cx| {
                         viewer.close_selector(None, window, cx);
-                        viewer.themes_only = true;
+                        viewer.category = Some(Category::Themes);
                         viewer.show(View::Extensions, cx);
                     },
                 )),

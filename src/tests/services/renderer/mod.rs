@@ -1,4 +1,6 @@
 mod coverage;
+#[cfg(target_os = "macos")]
+mod opengl;
 mod picture;
 
 use crate::{

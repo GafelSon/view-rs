@@ -1,0 +1,8 @@
+id = "opengl"
+name = "OpenGL"
+version = "0.1.0"
+schema_version = 1
+authors = ["gafelson"]
+description = "Draws models on the graphics processor. The CPU draws again if it fails."
+features = ["opengl"]
+category = "rendering"

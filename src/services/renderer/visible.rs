@@ -3,7 +3,7 @@
 use std::ops::Range;
 
 use super::projection::Projection;
-use crate::models::{CLUSTER, Model, Part, Vec3};
+use crate::models::{Box3, CLUSTER, Model, Part, Vec3};
 
 /// Triangles in a row of one part, and the rows of the view they can touch.
 pub struct Cluster<'a> {
@@ -20,14 +20,17 @@ pub struct Visible<'a> {
 }
 
 impl<'a> Visible<'a> {
-    /// `None` if nothing is in view.
+    /// The columns and rows also take in `also`. `None` if nothing is in view.
     pub fn find(
         model: &'a Model,
         projection: &Projection<impl Fn(Vec3) -> Vec3>,
         size: [usize; 2],
+        also: Option<&Box3>,
     ) -> Option<Self> {
         let mut clusters = Vec::new();
-        let (mut columns, mut rows) = (size[0]..0, size[1]..0);
+        let [mut columns, mut rows] = also.map_or([size[0]..0, size[1]..0], |area| {
+            projection.cover(area, size)
+        });
         for part in &model.parts {
             for (triangles, area) in part.corners.chunks(CLUSTER).zip(&part.boxes) {
                 let [x, y] = projection.cover(area, size);
@@ -43,7 +46,7 @@ impl<'a> Visible<'a> {
                 });
             }
         }
-        (!clusters.is_empty()).then_some(Self {
+        (!columns.is_empty() && !rows.is_empty()).then_some(Self {
             clusters,
             columns,
             rows,
