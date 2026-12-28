@@ -8,7 +8,7 @@ use super::{
     surface::Surface,
     triangle::{Triangle, cover},
 };
-use crate::models::{Part, Texture, Vec3};
+use crate::models::{Part, Shine, Texture, Vec3};
 
 /// A strip of the picture, with its columns and rows in the view.
 pub struct Canvas<'a> {
@@ -37,6 +37,14 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// Colors every pixel anew, and keeps how near what was drawn there is.
+    pub fn paper(&mut self, color: impl Fn(usize, usize) -> [u8; 4]) {
+        let width = self.columns.len();
+        for (i, pixel) in self.pixels.iter_mut().enumerate() {
+            *pixel = color(i % width, self.rows.start + i / width);
+        }
+    }
+
     /// Draws one triangle of `part`, whose corners are at `points` in the view.
     pub fn draw(
         &mut self,
@@ -45,6 +53,7 @@ impl<'a> Canvas<'a> {
         corners: [u32; 3],
         points: [Vec3; 3],
         lens: Option<Lens>,
+        light: &Shine,
     ) {
         let rows = cover(&points, 1, &self.rows);
         let columns = cover(&points, 0, &self.columns);
@@ -53,7 +62,7 @@ impl<'a> Canvas<'a> {
         }
         // Light falls on the shape as it is, not as perspective shows it.
         let shape = lens.map_or(points, |lens| points.map(|p| lens.flat(p)));
-        let Some(triangle) = Triangle::new(points, shape) else {
+        let Some(triangle) = Triangle::new(points, shape, light) else {
             return;
         };
         let surface = Surface::new(part, texture, corners, triangle.shade);

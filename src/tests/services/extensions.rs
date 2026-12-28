@@ -77,7 +77,17 @@ fn the_first_start_installs_every_extension() {
         ..Folders::of_the_app()
     };
     folders.prepare().unwrap();
-    for feature in ["grid", "navigator", "opengl", "processor", "inspector"] {
+    for feature in [
+        "grid",
+        "navigator",
+        "opengl",
+        "processor",
+        "inspector",
+        "textures",
+        "lights",
+        "raytracing",
+        "blueprint",
+    ] {
         assert!(folders.has(feature), "{feature}");
     }
 }

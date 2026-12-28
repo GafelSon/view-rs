@@ -72,3 +72,17 @@ fn packed_and_plain_textures_look_the_same_as_on_the_cpu() {
         }
     }
 }
+
+#[test]
+fn a_changed_light_looks_the_same_on_both() {
+    let mut gpu = gpu().unwrap();
+    let model = Arc::new(Model::cube());
+    let mut camera = Camera::default();
+    let first = render(&model, camera, SIZE, SIZE, false).unwrap();
+    camera.light.turn = 90;
+    camera.light.strength = 120;
+    let cpu = render(&model, camera, SIZE, SIZE, false).unwrap();
+    assert!(apart(&first, &cpu) > 0.1, "the light made a difference");
+    let other = gpu.render(&model, camera, [SIZE; 2], false);
+    assert!(apart(&cpu, &other.unwrap().unwrap()) < 0.01);
+}

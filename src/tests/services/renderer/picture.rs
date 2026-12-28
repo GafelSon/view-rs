@@ -1,9 +1,16 @@
-use std::collections::HashSet;
+use std::{
+    collections::HashSet,
+    sync::atomic::{AtomicBool, Ordering},
+};
+
+use gltf::texture::WrappingMode;
 
 use super::{colors, drawn, model_of};
 use crate::{
-    models::{Camera, Model},
-    services::renderer::{BACKGROUND, projection::Projection, render},
+    models::{Camera, Model, Texture},
+    services::renderer::{
+        BACKGROUND, blueprint::blueprints, projection::Projection, raytrace::trace, render,
+    },
 };
 
 const SIZE: usize = 200;
@@ -103,4 +110,57 @@ fn zooming_out_leaves_the_floor_as_large() {
     let far = render(&Model::cube(), camera, SIZE, SIZE, true).unwrap();
     assert!(far.width >= near.width && far.height >= near.height / 2);
     assert!(colors(&far).contains(&[82, 54, 246, 255]), "still a floor");
+}
+
+#[test]
+fn hidden_textures_leave_the_plain_color() {
+    let mut part = Model::cube().parts.remove(0);
+    part.uvs = vec![[0.5, 0.5]; part.points.len()];
+    part.texture = Some(0);
+    let black = Texture::new([1, 1], vec![0, 0, 0], false, [WrappingMode::Repeat; 2]);
+    let model = Model::new(vec![part], vec![black], None);
+    let mut camera = Camera::default();
+    let with = render(&model, camera, SIZE, SIZE, false).unwrap();
+    camera.plain = true;
+    let without = render(&model, camera, SIZE, SIZE, false).unwrap();
+    assert!(colors(&with).iter().all(|p| p[..3] == [0; 3]));
+    assert!(colors(&without).iter().any(|p| p[0] > 0));
+}
+
+#[test]
+fn ray_tracing_shows_the_model_and_its_shadow() {
+    let model = Model::cube();
+    let stop = AtomicBool::new(false);
+    let traced = trace(&model, Camera::default(), SIZE, SIZE, false, &stop).unwrap();
+    let flat = render(&model, Camera::default(), SIZE, SIZE, false).unwrap();
+    // The same pixels are the model in both.
+    let solid = |p: &[u8; 4]| p[3] == 255;
+    let covered = colors(&traced).iter().filter(|p| solid(p)).count();
+    let drawn = colors(&flat).iter().filter(|p| solid(p)).count();
+    assert!(covered.abs_diff(drawn) < drawn / 100, "{covered} {drawn}");
+    let shadow = colors(&traced)
+        .iter()
+        .filter(|p| p[..3] == [0; 3] && p[3] > 0);
+    assert!(shadow.count() > 100);
+
+    stop.store(true, Ordering::Relaxed);
+    assert!(trace(&model, Camera::default(), SIZE, SIZE, false, &stop).is_none());
+}
+
+#[test]
+fn a_blueprint_has_the_outline_but_not_the_diagonals() {
+    let [front] = blueprints(&Model::cube(), [[0.0, 0.0]], SIZE);
+    let ink = [255, 238, 222, 255];
+    let at = |x: usize, y: usize| colors(&front)[y * SIZE + x];
+    // A square: ink on its border, none across its face.
+    let inked: Vec<_> = (0..SIZE * SIZE)
+        .filter(|&i| colors(&front)[i] == ink)
+        .map(|i| [i % SIZE, i / SIZE])
+        .collect();
+    let left = inked.iter().map(|p| p[0]).min().unwrap();
+    let right = inked.iter().map(|p| p[0]).max().unwrap();
+    assert!(right - left > SIZE / 3);
+    for step in 5..(right - left - 5) {
+        assert_ne!(at(left + step, left + step), ink, "no diagonal");
+    }
 }

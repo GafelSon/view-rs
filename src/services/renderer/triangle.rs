@@ -2,9 +2,7 @@
 
 use std::ops::Range;
 
-use crate::models::Vec3;
-
-const LIGHT: Vec3 = [-0.33, -0.67, 0.67];
+use crate::models::{Shine, Vec3};
 
 pub struct Triangle {
     pub a: Vec3,
@@ -20,7 +18,7 @@ pub struct Triangle {
 impl Triangle {
     /// `shape` holds the corners without perspective, which gives the light.
     /// `None` if it is seen edge-on.
-    pub fn new([a, b, c]: [Vec3; 3], shape: [Vec3; 3]) -> Option<Self> {
+    pub fn new([a, b, c]: [Vec3; 3], shape: [Vec3; 3], light: &Shine) -> Option<Self> {
         let u: Vec3 = std::array::from_fn(|i| b[i] - a[i]);
         let v: Vec3 = std::array::from_fn(|i| c[i] - a[i]);
         let area = u[0] * v[1] - u[1] * v[0];
@@ -40,9 +38,9 @@ impl Triangle {
         // Both sides are lit, so inconsistent winding still shows.
         let facing = area.signum();
         let diffuse = (0..3)
-            .map(|i| facing * normal[i] / length * LIGHT[i])
+            .map(|i| facing * normal[i] / length * light.towards[i])
             .sum::<f32>();
-        let shade = 0.35 + 0.65 * diffuse.max(0.0);
+        let shade = light.ambient + light.strength * diffuse.max(0.0);
         Some(Self {
             a,
             u,

@@ -4,9 +4,9 @@ use std::path::Path;
 
 use ui::prelude::*;
 
-use super::{Usage, Viewer};
+use super::{Traced, Usage, Viewer};
 use crate::{
-    models::{extension::Extension, journal},
+    models::{Light, extension::Extension, journal},
     services::{
         colors,
         extensions::{self, Folders},
@@ -53,6 +53,19 @@ impl Viewer {
         self.drawing.set_grid(cx.global::<Folders>().has("grid"));
         self.navigator = cx.global::<Folders>().has("navigator");
         self.inspector = cx.global::<Folders>().has("inspector");
+        self.raytracing = cx.global::<Folders>().has("raytracing");
+        if !self.raytracing && !matches!(self.drawing.traced(), Traced::Not) {
+            self.drawing.live();
+        }
+        self.blueprint = cx.global::<Folders>().has("blueprint");
+        self.lights = cx.global::<Folders>().has("lights");
+        if !self.lights {
+            self.camera.light = Light::default();
+        }
+        self.textures = cx.global::<Folders>().has("textures");
+        if !self.textures {
+            self.camera.plain = false; // or nothing could show them again
+        }
         let wanted = cx.global::<Folders>().has("opengl");
         if wanted != (self.drawing.renderer() != "CPU") {
             match wanted.then(renderer::gpu).transpose() {

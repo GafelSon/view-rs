@@ -6,8 +6,8 @@ use gpui::{
 };
 
 use crate::{
-    app::{ToggleRightDock, Viewer, stretched},
-    models::{Camera, journal::Journal},
+    app::{ToggleRightDock, Traced, Viewer, stretched},
+    models::{Camera, Light, journal::Journal},
     services::{
         colors,
         extensions::{self, Folders},
@@ -429,4 +429,122 @@ fn the_inspector_tells_what_the_model_is_made_of(cx: &mut TestAppContext) {
         assert_eq!(model.extent(), [1.0, 1.0, 0.0]);
     });
     assert_eq!(crate::ui::inspector::grouped(1234567), "1 234 567");
+}
+
+#[gpui::test]
+fn the_textures_card_hides_and_shows_them(cx: &mut TestAppContext) {
+    let (viewer, cx) = viewer(cx);
+    let folder = Folder::new();
+    let path = folder.write_model("Duck.gltf", r#"{"mesh":0}"#, 3);
+    open_files(&viewer, vec![path], cx);
+    let folders = cx.update(|_, cx| cx.global::<Folders>().clone());
+    viewer.update_in(cx, |viewer, window, cx| {
+        viewer.install(&folders.catalog.join("textures"), window, cx)
+    });
+    cx.run_until_parked();
+    // A model without textures says so, and has nothing to hide.
+    assert!(shows(cx, "section-textures"));
+    assert!(!shows(cx, "toggle-textures"));
+
+    let installed = extensions::read(&folders.installed)
+        .into_iter()
+        .flatten()
+        .find(|extension| extension.name == "Textures")
+        .unwrap();
+    viewer.update(cx, |viewer, _| viewer.camera.plain = true);
+    viewer.update_in(cx, |viewer, window, cx| {
+        viewer.uninstall(&installed, window, cx)
+    });
+    cx.run_until_parked();
+    assert!(!shows(cx, "section-textures"));
+    assert!(!viewer.read_with(cx, |viewer, _| viewer.camera.plain));
+}
+
+#[gpui::test]
+fn the_lights_card_changes_the_light_until_uninstalled(cx: &mut TestAppContext) {
+    let (viewer, cx) = viewer(cx);
+    open_files(&viewer, models(&["Duck.glb"]), cx);
+    let folders = cx.update(|_, cx| cx.global::<Folders>().clone());
+    viewer.update_in(cx, |viewer, window, cx| {
+        viewer.install(&folders.catalog.join("lights"), window, cx)
+    });
+    let light = |cx: &mut VisualTestContext| viewer.read_with(cx, |v, _| v.camera.light);
+    let before = drawn(&viewer, cx).0;
+
+    click(cx, "strength-more");
+    assert_eq!(light(cx).strength, 75);
+    assert_eq!(drawn(&viewer, cx).0, before + 1, "drawn in the new light");
+    cx.simulate_keystrokes("f");
+    assert_eq!(light(cx).strength, 75, "the starting view keeps the light");
+    click(cx, "reset-light");
+    assert_eq!(light(cx), Light::default());
+
+    click(cx, "turn-more");
+    let installed = extensions::read(&folders.installed)
+        .into_iter()
+        .flatten()
+        .find(|extension| extension.name == "Lights")
+        .unwrap();
+    viewer.update_in(cx, |viewer, window, cx| {
+        viewer.uninstall(&installed, window, cx)
+    });
+    assert_eq!(light(cx), Light::default());
+}
+
+#[gpui::test]
+fn a_traced_picture_stays_until_the_view_changes(cx: &mut TestAppContext) {
+    let (viewer, cx) = viewer(cx);
+    open_files(&viewer, models(&["Duck.glb"]), cx);
+    let folders = cx.update(|_, cx| cx.global::<Folders>().clone());
+    viewer.update_in(cx, |viewer, window, cx| {
+        viewer.install(&folders.catalog.join("raytracing"), window, cx)
+    });
+    let done = |cx: &mut VisualTestContext| {
+        viewer.read_with(cx, |v, _| matches!(v.drawing.traced(), Traced::Done(_)))
+    };
+    let before = drawn(&viewer, cx).0;
+
+    click(cx, "trace");
+    assert!(done(cx));
+    assert_eq!(drawn(&viewer, cx), (before, true), "not drawn over");
+
+    viewer.update(cx, |viewer, cx| {
+        viewer.camera.rotate(10.0, 0.0);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(!done(cx));
+    assert_eq!(drawn(&viewer, cx), (before + 1, true), "live again");
+}
+
+#[gpui::test]
+fn a_blueprint_view_turns_the_canvas_to_it(cx: &mut TestAppContext) {
+    let (viewer, cx) = viewer(cx);
+    open_files(&viewer, models(&["Duck.glb"]), cx);
+    assert!(!shows(cx, "blueprint"));
+    let folders = cx.update(|_, cx| cx.global::<Folders>().clone());
+    viewer.update_in(cx, |viewer, window, cx| {
+        viewer.install(&folders.catalog.join("blueprint"), window, cx)
+    });
+    cx.run_until_parked();
+
+    click(cx, "view-Right");
+    let camera = viewer.read_with(cx, |viewer, _| viewer.camera);
+    let mut right = Camera::default();
+    right.look(-90.0, 0.0);
+    right.perspective = Some(false);
+    assert_eq!(camera, right);
+
+    // The drawing stays inside its card, and the card inside the panel.
+    let card = cx.debug_bounds("section-blueprint").unwrap();
+    let drawing = cx.debug_bounds("drawing").unwrap();
+    let panel = cx.debug_bounds("side-panel").unwrap();
+    assert!(drawing.size.height <= gpui::px(280.), "{drawing:?}");
+    assert!(card.contains(&drawing.origin) && card.contains(&drawing.bottom_right()));
+    assert!(card.right() <= panel.right(), "{card:?} {panel:?}");
+
+    // A click on the drawing turns back to it.
+    viewer.update(cx, |viewer, _| viewer.camera.look(20.0, 10.0));
+    click(cx, "drawing");
+    assert_eq!(viewer.read_with(cx, |viewer, _| viewer.camera), right);
 }

@@ -3,6 +3,7 @@
 //! On the CPU, only the part of the view that the model can cover gets a picture, and it is
 //! drawn in strips so that one small depth buffer serves the whole of it.
 
+pub mod blueprint;
 mod canvas;
 mod edge;
 mod grid;
@@ -10,6 +11,7 @@ mod grid;
 mod opengl;
 mod picture;
 pub(crate) mod projection;
+pub mod raytrace;
 mod spans;
 mod surface;
 mod triangle;
@@ -73,6 +75,7 @@ pub fn render(
     let (columns, rows) = (&visible.columns, &visible.rows);
 
     let mut picture = Picture::new(columns, rows);
+    let light = camera.light.shine();
     let mut depth = vec![0.0; picture.width * STRIP.min(picture.height)];
     let strips = picture.pixels.chunks_mut(picture.width * STRIP * 4);
     for (strip, top) in strips.zip(rows.clone().step_by(STRIP)) {
@@ -82,10 +85,11 @@ pub fn render(
                 continue;
             }
             let part = cluster.part;
-            let texture = part.texture.map(|i| &model.textures[i]);
+            let texture = part.texture.filter(|_| !camera.plain);
+            let texture = texture.map(|i| &model.textures[i]);
             for corners in cluster.triangles {
                 let points = corners.map(|i| projection.point(part.points[i as usize]));
-                canvas.draw(part, texture, *corners, points, projection.lens);
+                canvas.draw(part, texture, *corners, points, projection.lens, &light);
             }
         }
         // After the model, so that it hides what is behind it.

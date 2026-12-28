@@ -211,7 +211,7 @@ impl Viewer {
             MouseButton::Left,
             cx.listener(|viewer, _, _, cx| {
                 cx.stop_propagation();
-                viewer.camera = Camera::default();
+                viewer.camera.reset();
                 cx.notify();
             }),
         );

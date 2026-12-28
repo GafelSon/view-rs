@@ -1,16 +1,20 @@
 //! What the window looks like.
 
+mod blueprint;
 mod cards;
 mod diagnostics_page;
 mod extensions_page;
 mod file_picker;
 pub(crate) mod inspector;
 mod keymap_page;
+mod lights;
 mod navigator;
 mod panel;
 mod processor;
+mod raytracing;
 mod ribbon;
 mod status_bar;
+mod textures;
 pub mod theme;
 mod theme_selector;
 mod toolbar;
@@ -27,6 +31,8 @@ impl Render for Viewer {
         // A model that was closed or left takes its picture with it.
         let current = self.current_model().cloned();
         self.drawing.keep_only(current.as_ref(), window);
+        self.keep_thumbnails(window);
+        self.keep_blueprints(window);
         let ribbon = (!self.full_screen).then(|| self.ribbon(cx));
         let content = self.work_area(window, cx);
         let theme_selector = self.theme_selector(cx);

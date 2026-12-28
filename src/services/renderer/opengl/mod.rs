@@ -159,6 +159,12 @@ impl Renderer for OpenGl {
             gl.uniform_2_f32(place("size").as_ref(), size[0] as f32, size[1] as f32);
             gl.uniform_1_f32(place("range").as_ref(), range);
 
+            let light = camera.light.shine();
+            let [x, y, z] = light.towards;
+            gl.uniform_3_f32(place("light").as_ref(), x, y, z);
+            gl.uniform_1_f32(place("strength").as_ref(), light.strength);
+            gl.uniform_1_f32(place("ambient").as_ref(), light.ambient);
+
             let textured = place("textured");
             let (extent, wrap) = (place("extent"), place("wrap"));
             // Each kind of texture has a unit of its own.
@@ -166,7 +172,8 @@ impl Renderer for OpenGl {
             gl.uniform_1_i32(place("blocks").as_ref(), 1);
             gl.uniform_1_i32(place("line").as_ref(), 0);
             for mesh in &uploaded.meshes {
-                let image = mesh.texture.map(|i| uploaded.textures[i]);
+                let image = mesh.texture.filter(|_| !camera.plain);
+                let image = image.map(|i| uploaded.textures[i]);
                 let kind = match image {
                     None => 0,
                     Some(image) => {

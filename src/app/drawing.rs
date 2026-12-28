@@ -2,16 +2,32 @@
 
 use std::{
     collections::VecDeque,
-    sync::{Arc, Weak},
+    sync::{
+        Arc, Weak,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
-use gpui::{Bounds, ContentMask, Corners, Pixels, RenderImage, Window, point, px, size};
+use gpui::{
+    AppContext as _, Bounds, ContentMask, Context, Corners, Pixels, RenderImage, Window, point, px,
+    size,
+};
 
 use crate::{
+    app::Viewer,
     models::{Camera, Model},
-    services::renderer::{Picture, Renderer, render},
+    services::renderer::{Picture, Renderer, raytrace::trace, render},
 };
+
+/// Where the ray traced picture of the view is.
+#[derive(Default, Clone)]
+pub(crate) enum Traced {
+    #[default]
+    Not,
+    Running,
+    Done(Duration),
+}
 
 /// Draw times kept for the panel.
 const HISTORY: usize = 32;
@@ -25,6 +41,9 @@ pub struct Drawing {
     picture: Option<(Bounds<f32>, Arc<RenderImage>)>,
     /// Whether the grid planes are drawn too.
     grid: bool,
+    traced: Traced,
+    /// Set to end the tracing that is running.
+    stop: Arc<AtomicBool>,
     /// Draws in place of the CPU, if set.
     gpu: Option<Box<dyn Renderer>>,
     /// The shorter side of the view, as last painted.
@@ -74,6 +93,7 @@ impl Drawing {
         // While the edge is dragged the canvas changes every frame: stretch
         // the last picture, and draw it properly once when the drag ends.
         if changed && !(dragging && same_model) {
+            self.end_tracing();
             self.release(window); // first, so that the new picture can take its memory
             let start = Instant::now();
             let drawn = self
@@ -108,12 +128,28 @@ impl Drawing {
         failed
     }
 
+    pub(crate) fn traced(&self) -> Traced {
+        self.traced.clone()
+    }
+
+    fn end_tracing(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        self.traced = Traced::Not;
+    }
+
+    /// Back from the traced picture.
+    pub(crate) fn live(&mut self) {
+        self.end_tracing();
+        self.drawn = None; // draw again
+    }
+
     pub fn renderer(&self) -> &'static str {
         self.gpu.as_ref().map_or("CPU", |gpu| gpu.name())
     }
 
     pub fn set_gpu(&mut self, gpu: Option<Box<dyn Renderer>>) {
         self.gpu = gpu;
+        self.end_tracing();
         self.drawn = None; // draw again
     }
 
@@ -124,6 +160,7 @@ impl Drawing {
     pub fn set_grid(&mut self, grid: bool) {
         if self.grid != grid {
             self.grid = grid;
+            self.end_tracing();
             self.drawn = None; // draw again
         }
     }
@@ -131,6 +168,7 @@ impl Drawing {
     /// Frees the picture unless it is of `model`.
     pub fn keep_only(&mut self, model: Option<&Arc<Model>>, window: &mut Window) {
         if !model.is_some_and(|model| self.drawn_for(model)) {
+            self.end_tracing();
             self.release(window);
             self.drawn = None;
             self.last = None;
@@ -210,4 +248,47 @@ fn to_image(picture: Picture) -> Option<(Bounds<f32>, Arc<RenderImage>)> {
         place,
         Arc::new(RenderImage::new([image::Frame::new(buffer)])),
     ))
+}
+
+impl Viewer {
+    /// Traces the view as it is, in the background. The picture takes the place
+    /// of the live one until something changes.
+    pub(crate) fn trace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let drawing = &mut self.drawing;
+        let Some((model, size, camera)) = drawing.drawn.clone() else {
+            return;
+        };
+        let Some(held) = model.upgrade() else {
+            return;
+        };
+        drawing.end_tracing();
+        let stop = Arc::new(AtomicBool::new(false));
+        drawing.stop = stop.clone();
+        drawing.traced = Traced::Running;
+        let perspective = camera.perspective.unwrap_or(drawing.grid);
+        let start = Instant::now();
+        let flag = stop.clone();
+        let work = cx.background_spawn(async move {
+            trace(&held, camera, size[0], size[1], perspective, &flag)
+        });
+        cx.spawn_in(window, async move |viewer, cx| {
+            let picture = work.await;
+            let _ = viewer.update_in(cx, |viewer, window, cx| {
+                // Ended, or left behind by another, in the meantime.
+                if stop.load(Ordering::Relaxed) {
+                    return;
+                }
+                let Some(picture) = picture else {
+                    return;
+                };
+                let drawing = &mut viewer.drawing;
+                drawing.release(window);
+                drawing.picture = to_image(picture);
+                drawing.traced = Traced::Done(start.elapsed());
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
 }

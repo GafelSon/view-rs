@@ -18,7 +18,7 @@ struct Card {
     id: &'static str,
     title: &'static str,
     /// `None` while there is nothing to show, which hides the card.
-    body: fn(&Viewer, &App) -> Option<AnyElement>,
+    body: fn(&Viewer, &mut Context<Viewer>) -> Option<AnyElement>,
 }
 
 const CARDS: &[Card] = &[
@@ -31,6 +31,26 @@ const CARDS: &[Card] = &[
         id: "inspector",
         title: "Inspector",
         body: Viewer::inspector_card,
+    },
+    Card {
+        id: "textures",
+        title: "Textures",
+        body: Viewer::textures_card,
+    },
+    Card {
+        id: "lights",
+        title: "Lights",
+        body: Viewer::lights_card,
+    },
+    Card {
+        id: "raytracing",
+        title: "Ray Tracing",
+        body: Viewer::raytracing_card,
+    },
+    Card {
+        id: "blueprint",
+        title: "Blueprint",
+        body: Viewer::blueprint_card,
     },
     Card {
         id: "processor",
@@ -161,7 +181,7 @@ impl Viewer {
         cx.notify();
     }
 
-    fn model_details(&self, _: &App) -> Option<AnyElement> {
+    fn model_details(&self, _: &mut Context<Self>) -> Option<AnyElement> {
         let path = self.current.as_deref()?;
         let bytes = self
             .current_held()

@@ -58,6 +58,27 @@ impl Texture {
         };
         let x = at(uv[0], self.wrap[0], self.width);
         let y = at(uv[1], self.wrap[1], self.height);
+        self.texel(x, y)
+    }
+
+    pub(crate) fn pixels(&self) -> &Pixels {
+        &self.pixels
+    }
+
+    pub(crate) fn size(&self) -> [usize; 2] {
+        [self.width, self.height]
+    }
+
+    /// The memory the pixels take.
+    pub(crate) fn bytes(&self) -> u64 {
+        (match &self.pixels {
+            Pixels::Gray(pixels) | Pixels::Rgb(pixels) => pixels.len(),
+            Pixels::Packed(blocks) => blocks.raw().1.len(),
+        }) as u64
+    }
+
+    /// The pixel in column `x` of row `y`.
+    pub(crate) fn texel(&self, x: usize, y: usize) -> [u8; 3] {
         let at = y * self.width + x;
         match &self.pixels {
             Pixels::Packed(blocks) => blocks.color(x, y),
@@ -67,14 +88,6 @@ impl Texture {
                 [p[0], p[1], p[2]]
             }
         }
-    }
-
-    pub(crate) fn pixels(&self) -> &Pixels {
-        &self.pixels
-    }
-
-    pub(crate) fn size(&self) -> [usize; 2] {
-        [self.width, self.height]
     }
 
     pub(crate) fn wrap(&self) -> [WrappingMode; 2] {

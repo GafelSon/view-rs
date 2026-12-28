@@ -24,9 +24,17 @@ Many 3D tools are too heavy for an older computer when all you want is to *look*
 | **OpenGL** | Drawing on the graphics processor (macOS) |
 | **Processor** | Live CPU use, memory and draw time |
 | **Inspector** | Size in meters, triangles, vertices and textures |
+| **Textures** | The model's textures and their size, with a button to hide them |
+| **Lights** | How strong the light is and where it comes from |
+| **Ray Tracing** | A still picture with soft shadows, on the CPU |
+| **Blueprint** | Front, right and top drawings with their sizes |
 | **Themes** | One, Ayu, Gruvbox and GafElson |
 
 Install and uninstall them on the **Extensions** page inside the app.
+
+![GafView with the Blueprint card beside a helmet, showing its front drawing and size](docs/blueprint.png)
+
+*Blueprint: pick Front, Right or Top, and the main view turns to match.*
 
 ### Numbers
 
@@ -79,4 +87,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). If you like the idea, a ⭐ helps others
 
 ## License
 
-[GPL-3.0-or-later](LICENSE), as Zed's UI crates require. Fonts, icons and themes keep their own licenses, found beside them. The model in the screenshot is the CC0 *Lantern* from the [Khronos glTF sample assets](https://github.com/KhronosGroup/glTF-Sample-Assets).
+[GPL-3.0-or-later](LICENSE), as Zed's UI crates require. Fonts, icons and themes keep their own licenses, found beside them. The models in the screenshots come from the [Khronos glTF sample assets](https://github.com/KhronosGroup/glTF-Sample-Assets): *Lantern* (CC0), and *Damaged Helmet* by theblueturtle_ ([CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)), converted to glTF by ctxwing ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).

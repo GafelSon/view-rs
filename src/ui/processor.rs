@@ -52,7 +52,7 @@ fn history(values: impl Iterator<Item = f32> + Clone, cx: &App) -> AnyElement {
 
 impl Viewer {
     /// `None` unless its extension is installed.
-    pub(crate) fn processor(&self, cx: &App) -> Option<AnyElement> {
+    pub(crate) fn processor(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let usage = self.usage.as_ref()?;
         let unknown = || "…".to_string();
         let millis = |seconds: f32| seconds * 1000.0;

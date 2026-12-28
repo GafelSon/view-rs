@@ -42,7 +42,9 @@ uniform usampler2D blocks;
 uniform ivec2 extent; // of packed blocks, in pixels
 uniform ivec2 wrap;   // of packed blocks: 0 clamp, 1 repeat, 2 mirrored
 out vec4 result;
-const vec3 LIGHT = vec3(-0.33, -0.67, 0.67); // y down
+uniform vec3 light; // y down
+uniform float strength;
+uniform float ambient;
 float wrapped(float v, int mode) {
     if (mode == 0) return clamp(v, 0.0, 1.0);
     if (mode == 1) return fract(v);
@@ -70,7 +72,7 @@ void main() {
     // Both sides are lit: turn the normal to whoever looks.
     vec3 viewer = eye > 0.0 ? vec3(0.0, 0.0, eye) - p : vec3(0.0, 0.0, 1.0);
     if (dot(normal, viewer) < 0.0) normal = -normal;
-    float shade = 0.35 + 0.65 * max(dot(normal, LIGHT), 0.0);
+    float shade = ambient + strength * max(dot(normal, light), 0.0);
     vec3 texel = textured == 0 ? vec3(1.0) : textured == 1 ? texture(image, at).rgb : unpacked();
     result = vec4(texel * color.rgb * shade, 1.0);
 }

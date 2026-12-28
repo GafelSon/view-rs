@@ -21,7 +21,7 @@ pub(crate) fn grouped(count: usize) -> String {
 
 impl Viewer {
     /// `None` unless its extension is installed and a model is loaded.
-    pub(crate) fn inspector_card(&self, _: &App) -> Option<AnyElement> {
+    pub(crate) fn inspector_card(&self, _: &mut Context<Self>) -> Option<AnyElement> {
         if !self.inspector {
             return None;
         }

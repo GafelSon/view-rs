@@ -1,6 +1,7 @@
 //! The state of the app, and what the user can do. `ui` shows it.
 
 mod actions;
+mod blueprint;
 mod drawing;
 mod extensions;
 mod input;
@@ -9,6 +10,7 @@ pub mod keys;
 mod menus;
 mod open;
 mod pick;
+mod textures;
 mod themes;
 mod usage;
 
@@ -19,15 +21,17 @@ use theme::LoadThemes;
 use ui::prelude::*;
 
 pub use actions::*;
-pub(crate) use drawing::Drawing;
+pub(crate) use blueprint::{Drawings, VIEWS};
 #[cfg(test)]
 pub(crate) use drawing::stretched;
+pub(crate) use drawing::{Drawing, Traced};
 pub(crate) use extensions::Filter;
 pub(crate) use keymap::Editing;
 pub(crate) use open::Held;
 #[cfg(test)]
 pub(crate) use open::KEEP;
 pub(crate) use pick::Picker;
+pub(crate) use textures::Thumbnails;
 pub(crate) use themes::Selector;
 pub(crate) use usage::Usage;
 
@@ -95,6 +99,18 @@ pub struct Viewer {
     pub(crate) navigator: bool,
     /// Whether the panel tells what the model is made of.
     pub(crate) inspector: bool,
+    /// Whether the panel shows the textures, and their small copies.
+    pub(crate) textures: bool,
+    /// Whether the panel has the light's settings.
+    pub(crate) lights: bool,
+    /// Whether the panel offers ray tracing.
+    pub(crate) raytracing: bool,
+    /// Whether the panel shows the technical drawings, and those made.
+    pub(crate) blueprint: bool,
+    pub(crate) drawings: Option<Drawings>,
+    /// The one of `VIEWS` the card shows.
+    pub(crate) blueprint_view: usize,
+    pub(crate) thumbnails: Option<Thumbnails>,
     /// Open while a file is being chosen.
     pub(crate) picker: Option<Picker>,
     /// What is searched for among the commands.
@@ -147,6 +163,13 @@ impl Viewer {
             tool: Tool::Orbit,
             navigator: false,
             inspector: false,
+            textures: false,
+            lights: false,
+            raytracing: false,
+            blueprint: false,
+            drawings: None,
+            blueprint_view: 0,
+            thumbnails: None,
             picker: None,
             key_query: String::new(),
             editing: None,

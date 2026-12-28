@@ -1,6 +1,6 @@
 //! Where the model is seen from.
 
-use super::Vec3;
+use super::{Light, Vec3};
 
 const DRAG_SPEED: f32 = 0.5; // degrees per pixel dragged
 const MAX_PITCH: f32 = 89.0; // degrees; further would turn the model over
@@ -16,6 +16,9 @@ pub struct Camera {
     pub(crate) pan: [f32; 2],
     /// Set once chosen. Until then the floor comes with perspective.
     pub(crate) perspective: Option<bool>,
+    /// Draws the model without its textures.
+    pub(crate) plain: bool,
+    pub(crate) light: Light,
 }
 
 impl Default for Camera {
@@ -27,11 +30,21 @@ impl Default for Camera {
             zoom: 1.0,
             pan: [0.0; 2],
             perspective: None,
+            plain: false,
+            light: Light::default(),
         }
     }
 }
 
 impl Camera {
+    /// Back to the starting view. The light is not part of it.
+    pub fn reset(&mut self) {
+        *self = Self {
+            light: self.light,
+            ..Self::default()
+        };
+    }
+
     /// Turns the model with a drag of `dx`, `dy` pixels (y down).
     pub fn rotate(&mut self, dx: f32, dy: f32) {
         self.yaw = (self.yaw + dx * DRAG_SPEED) % 360.0;
