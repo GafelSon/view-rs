@@ -19,6 +19,8 @@ use ui::prelude::*;
 
 pub use actions::*;
 pub(crate) use drawing::Drawing;
+#[cfg(test)]
+pub(crate) use drawing::stretched;
 pub(crate) use extensions::Filter;
 pub(crate) use keymap::Editing;
 pub(crate) use open::Held;

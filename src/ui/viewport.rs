@@ -138,9 +138,11 @@ impl Viewer {
         canvas(
             |_, _, _| {},
             move |bounds, _, window, cx| {
-                viewer.update(cx, |viewer, _| {
+                viewer.update(cx, |viewer, cx| {
                     if let Some(model) = viewer.current_model().cloned() {
-                        viewer.drawing.paint(&model, bounds, window);
+                        viewer
+                            .drawing
+                            .paint(&model, bounds, window, cx.has_active_drag());
                     }
                 })
             },

@@ -23,14 +23,24 @@ pub struct Drawing {
 
 impl Drawing {
     /// Draws again only if the model or the view size changed.
-    pub fn paint(&mut self, model: &Arc<Model>, bounds: Bounds<Pixels>, window: &mut Window) {
+    pub fn paint(
+        &mut self,
+        model: &Arc<Model>,
+        bounds: Bounds<Pixels>,
+        window: &mut Window,
+        dragging: bool,
+    ) {
         let scale = window.scale_factor();
         let size = [bounds.size.width, bounds.size.height];
         let size = size.map(|side| (f32::from(side) * scale) as usize);
         if size.contains(&0) {
             return;
         }
-        if !self.drawn_for(model) || self.drawn.as_ref().is_some_and(|drawn| drawn.1 != size) {
+        let same_model = self.drawn_for(model);
+        let changed = !same_model || self.drawn.as_ref().is_some_and(|drawn| drawn.1 != size);
+        // While the edge is dragged the canvas changes every frame: stretch
+        // the last picture, and draw it properly once when the drag ends.
+        if changed && !(dragging && same_model) {
             self.release(window); // first, so that the new picture can take its memory
             let picture = render(model, Camera::default(), size[0], size[1]);
             self.picture = picture.and_then(to_image);
@@ -40,7 +50,7 @@ impl Drawing {
                 self.count += 1;
             }
         }
-        self.show(bounds, scale, window);
+        self.show(bounds, scale, size, window);
     }
 
     /// Frees the picture unless it is of `model`.
@@ -71,10 +81,12 @@ impl Drawing {
         }
     }
 
-    fn show(&self, bounds: Bounds<Pixels>, scale: f32, window: &mut Window) {
+    fn show(&self, bounds: Bounds<Pixels>, scale: f32, size: [usize; 2], window: &mut Window) {
         let Some((place, image)) = &self.picture else {
             return;
         };
+        let drawn = self.drawn.as_ref().map_or(size, |drawn| drawn.1);
+        let place = stretched(*place, drawn, size);
         let place = Bounds::new(
             bounds.origin + place.origin.map(|v| px(v / scale)),
             place.size.map(|v| px(v / scale)),
@@ -84,6 +96,23 @@ impl Drawing {
             eprintln!("could not show the picture: {error}");
         }
     }
+}
+
+/// Where a picture drawn for `old` sits in a view of `now`: same fit, new size.
+pub(crate) fn stretched(place: Bounds<f32>, old: [usize; 2], now: [usize; 2]) -> Bounds<f32> {
+    if old == now {
+        return place;
+    }
+    let ratio = now[0].min(now[1]) as f32 / old[0].min(old[1]).max(1) as f32;
+    let from = old.map(|side| side as f32 / 2.0);
+    let to = now.map(|side| side as f32 / 2.0);
+    Bounds::new(
+        point(
+            to[0] + ratio * (place.origin.x - from[0]),
+            to[1] + ratio * (place.origin.y - from[1]),
+        ),
+        size(place.size.width * ratio, place.size.height * ratio),
+    )
 }
 
 fn to_image(picture: Picture) -> Option<(Bounds<f32>, Arc<RenderImage>)> {

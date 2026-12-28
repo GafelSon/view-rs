@@ -1,9 +1,12 @@
 use std::{path::PathBuf, sync::Arc};
 
-use gpui::{Entity, TestAppContext, VisualTestContext, font};
+use gpui::{
+    Bounds, Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, font, point, px,
+    size,
+};
 
 use crate::{
-    app::{ToggleRightDock, Viewer},
+    app::{ToggleRightDock, Viewer, stretched},
     models::journal::Journal,
     services::colors,
     tests::support::*,
@@ -40,6 +43,42 @@ fn a_model_is_drawn_once_until_the_canvas_changes(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let (count, kept) = drawn(&viewer, cx);
     assert!(count > 1 && kept, "drawn for the new size");
+}
+
+#[gpui::test]
+fn dragging_the_edge_stretches_the_picture_until_it_is_dropped(cx: &mut TestAppContext) {
+    let (viewer, cx) = viewer(cx);
+    open_files(&viewer, models(&["Duck.glb"]), cx);
+    assert_eq!(drawn(&viewer, cx), (1, true));
+
+    let from = bounds(cx, "resize-handle").center();
+    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+    for by in [40., 80.] {
+        let to = point(from.x + px(by), from.y);
+        cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+        assert_eq!(
+            drawn(&viewer, cx),
+            (1, true),
+            "no draw while the edge moves"
+        );
+    }
+
+    let to = point(from.x + px(80.), from.y);
+    cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(
+        drawn(&viewer, cx),
+        (2, true),
+        "drawn once at the new size after the drag"
+    );
+}
+
+#[test]
+fn a_stretched_picture_scales_around_the_center() {
+    let place = Bounds::new(point(100., 50.), size(200., 100.));
+    let moved = stretched(place, [400, 400], [600, 600]);
+    assert_eq!(moved, Bounds::new(point(150., 75.), size(300., 150.)));
 }
 
 #[gpui::test]
