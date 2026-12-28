@@ -27,14 +27,14 @@ Many 3D tools are too heavy for an older computer when all you want is to *look*
 | **Textures** | The model's textures and their size, with a button to hide them |
 | **Lights** | How strong the light is and where it comes from |
 | **Ray Tracing** | A still picture with soft shadows, on the CPU |
-| **Blueprint** | Front, right and top drawings with their sizes |
+| **Blueprint** | Drawings from all six sides with their sizes, also in full screen |
 | **Themes** | One, Ayu, Gruvbox and GafElson |
 
 Install and uninstall them on the **Extensions** page inside the app.
 
 ![GafView with the Blueprint card beside a helmet, showing its front drawing and size](docs/blueprint.png)
 
-*Blueprint: pick Front, Right or Top, and the main view turns to match.*
+*Blueprint: pick a side on the unfolded cube, and the main view turns to match.*
 
 ### Numbers
 

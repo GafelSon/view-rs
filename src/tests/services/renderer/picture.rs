@@ -149,7 +149,7 @@ fn ray_tracing_shows_the_model_and_its_shadow() {
 
 #[test]
 fn a_blueprint_has_the_outline_but_not_the_diagonals() {
-    let [front] = blueprints(&Model::cube(), [[0.0, 0.0]], SIZE);
+    let [front] = blueprints(&Model::cube(), [[0.0, 0.0]], [SIZE; 2]);
     let ink = [255, 238, 222, 255];
     let at = |x: usize, y: usize| colors(&front)[y * SIZE + x];
     // A square: ink on its border, none across its face.

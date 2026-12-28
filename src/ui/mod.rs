@@ -33,7 +33,7 @@ impl Render for Viewer {
         self.drawing.keep_only(current.as_ref(), window);
         self.keep_thumbnails(window);
         self.keep_blueprints(window);
-        let ribbon = (!self.full_screen).then(|| self.ribbon(cx));
+        let ribbon = (!self.full_screen && !self.blueprint_full).then(|| self.ribbon(cx));
         let content = self.work_area(window, cx);
         let theme_selector = self.theme_selector(cx);
         let title_bar = self.title_bar(window, cx);

@@ -547,4 +547,34 @@ fn a_blueprint_view_turns_the_canvas_to_it(cx: &mut TestAppContext) {
     viewer.update(cx, |viewer, _| viewer.camera.look(20.0, 10.0));
     click(cx, "drawing");
     assert_eq!(viewer.read_with(cx, |viewer, _| viewer.camera), right);
+
+    // All six sides are on the cube.
+    for face in [
+        "view-Front",
+        "view-Back",
+        "view-Left",
+        "view-Top",
+        "view-Bottom",
+    ] {
+        click(cx, face);
+    }
+    let pitch_down = viewer.read_with(cx, |viewer, _| viewer.camera);
+    let mut bottom = right;
+    bottom.look(0.0, -90.0);
+    assert_eq!(pitch_down, bottom);
+
+    // It takes the whole window, and gives it back.
+    click(cx, "expand-blueprint");
+    assert!(shows(cx, "blueprint-full"));
+    assert!(!shows(cx, "side-panel"));
+    click(cx, "view-Right");
+    assert_eq!(viewer.read_with(cx, |viewer, _| viewer.camera), right);
+    click(cx, "close-blueprint");
+    assert!(!shows(cx, "blueprint-full"));
+    assert!(shows(cx, "side-panel"));
+
+    click(cx, "expand-blueprint");
+    cx.simulate_keystrokes("shift-escape");
+    assert!(!shows(cx, "blueprint-full"));
+    assert!(shows(cx, "side-panel"), "not full screen either");
 }

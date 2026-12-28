@@ -110,6 +110,8 @@ pub struct Viewer {
     pub(crate) drawings: Option<Drawings>,
     /// The one of `VIEWS` the card shows.
     pub(crate) blueprint_view: usize,
+    /// Whether the drawing has the whole window.
+    pub(crate) blueprint_full: bool,
     pub(crate) thumbnails: Option<Thumbnails>,
     /// Open while a file is being chosen.
     pub(crate) picker: Option<Picker>,
@@ -169,6 +171,7 @@ impl Viewer {
             blueprint: false,
             drawings: None,
             blueprint_view: 0,
+            blueprint_full: false,
             thumbnails: None,
             picker: None,
             key_query: String::new(),
@@ -181,6 +184,7 @@ impl Viewer {
 
     pub(crate) fn show(&mut self, view: View, cx: &mut Context<Self>) {
         self.view = view;
+        self.blueprint_full = false;
         if view == View::Extensions {
             self.problem = None;
             self.reload_extensions(cx);
@@ -203,7 +207,12 @@ impl Viewer {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.full_screen = !self.full_screen;
+        // The same keys bring the drawing back from the whole window.
+        if self.blueprint_full {
+            self.blueprint_full = false;
+        } else {
+            self.full_screen = !self.full_screen;
+        }
         cx.notify();
     }
 
@@ -216,6 +225,7 @@ impl Viewer {
     ) {
         self.right_open = self.full_screen || !self.right_open;
         self.full_screen = false;
+        self.blueprint_full = false;
         cx.notify();
     }
 

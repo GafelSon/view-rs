@@ -65,20 +65,20 @@ fn edges(model: &Model) -> Vec<Edge> {
     found.into_values().collect()
 }
 
-/// Draws the model from each of the angles (yaw, pitch), `side` pixels square.
+/// Draws the model from each of the angles (yaw, pitch), `width` by `height` pixels.
 pub fn blueprints<const N: usize>(
     model: &Model,
     angles: [[f32; 2]; N],
-    side: usize,
+    [width, height]: [usize; 2],
 ) -> [Picture; N] {
     let edges = edges(model);
     angles.map(|[yaw, pitch]| {
         let mut camera = Camera::default();
         camera.look(yaw, pitch);
-        let projection = Projection::new(model, camera, [side; 2], false);
-        let mut picture = Picture::new(&(0..side), &(0..side));
-        let mut depth = vec![0.0; side * side];
-        let mut canvas = Canvas::new(0..side, 0, &mut picture.pixels, &mut depth);
+        let projection = Projection::new(model, camera, [width, height], false);
+        let mut picture = Picture::new(&(0..width), &(0..height));
+        let mut depth = vec![0.0; width * height];
+        let mut canvas = Canvas::new(0..width, 0, &mut picture.pixels, &mut depth);
 
         // The faces only hide what is behind them.
         for part in &model.parts {

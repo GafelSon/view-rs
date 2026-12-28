@@ -54,6 +54,10 @@ impl Viewer {
             .flex_1()
             .min_w_0()
             .on_drag_move(cx.listener(Self::resize_canvas));
+        if self.blueprint_full {
+            let page = self.blueprint_page(cx);
+            return area.child(page.absolute().top_0().bottom(GAP).left(GAP).right(GAP));
+        }
         // Without the panel its buttons have nowhere else to be.
         let no_panel = self.full_screen || !self.right_open || room < BUTTONS;
         let canvas = self

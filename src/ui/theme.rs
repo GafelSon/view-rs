@@ -27,6 +27,11 @@ pub trait Look: Styled + Sized {
     fn island_top(self) -> Self {
         self.rounded_t(ROUND - px(1.))
     }
+
+    /// The same for what fills the bottom of an island.
+    fn island_bottom(self) -> Self {
+        self.rounded_b(ROUND - px(1.))
+    }
 }
 
 impl<T: Styled> Look for T {}
